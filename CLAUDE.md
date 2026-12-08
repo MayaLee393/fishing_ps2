@@ -48,6 +48,7 @@ Items marked *verify* need the live game and can only be checked by the user.
 
 | Module | What's in it |
 |---|---|
+| `__init__.py` | `VERSION` (MAJOR.MINOR.PATCH). |
 | `fishingmacro.py` | A thin launcher: the Windows-only check, then `fishing.gui.app.main()`. `FISHING_MACRO_TEST=1` skips the Windows check. |
 | `system.py` | DPI awareness, `pydirectinput.PAUSE = 0`, `beep`, `foreground_title`. |
 | `config.py` | `APP_DIR` (the project root, or the exe's folder when frozen), the asset paths, `DEFAULTS`, `V2_RESET`, `migrate_settings`, the price file. |
@@ -107,6 +108,10 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
 - GitHub: `origin` = https://github.com/MayaLee393/fishing_ps2 (public), branch `main`. The GitHub CLI is logged in;
   call it as `& "C:\Program Files\GitHub CLI\gh.exe"` if `gh` isn't on PATH. Push only when the user asks or agrees.
 - Write files with LF line endings (`core.autocrlf=true` converts them).
+- **Versions:** MAJOR.MINOR.PATCH in `fishing/__init__.py` (`VERSION`, shown in the window title). MAJOR = the
+  game's fishing UI changed and the macro was reworked (v1 = bar minigame, v2 = Dec 2026 dial), MINOR = new feature
+  or setting, PATCH = fix or tuning. Each release: bump `VERSION`, add a section to `CHANGELOG.md`, update the
+  `README.md` heading, and tag the commit `vX.Y.Z` when pushing. `README.md` is for the player: keep it plain.
 - Don't commit `assets/settings.json`, `assets/debug/`, `build/`, `dist/`, `tools/.pylib/`, `tools/work/` or videos.
   `.gitignore` covers these.
 - Before running the GUI for a test, back up and then restore `assets/settings.json` and `assets/item_names.json`.
@@ -129,3 +134,4 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
   Settings v2 migration.
 - 2026-12-07: split into the `fishing/` package. Added `tools/` (frames, sheet, track, testvis, replay),
   CLAUDE.md and skills. The replay result is identical before and after the split.
+- 2026-12-07 v2.0.0: version numbers, README.md and CHANGELOG.md added. Tags `v1.0.0` (`b373569`) and `v2.0.0`.

@@ -9,9 +9,15 @@ description: Record a change the user wants (or one just finished) in CLAUDE.md'
   shortened. Mark it *verify* if only the live game can confirm it.
 - **Done:** change it to `- [x] YYYY-MM-DD <what>` and add a change-log line. Use today's date and say what
   changed and in which module.
+- **Version:** every finished change bumps `VERSION` in `fishing/__init__.py` (MAJOR.MINOR.PATCH):
+  MAJOR = the game's fishing UI changed and the macro was reworked, MINOR = new feature or setting,
+  PATCH = fix or tuning. Several changes released together get one bump (the biggest kind).
+  Add a `## X.Y.Z — YYYY-MM-DD` section at the top of `CHANGELOG.md` (player-facing wording) and update the
+  version in the `README.md` heading.
 - **"What's left?":** list the open `[ ]` items, with the *verify* ones separate (those need the user in-game).
 - **Commit:** only when the user asks or agrees.
   - Use `& "C:\Program Files\Git\cmd\git.exe"`.
   - Stage the specific files, never `assets/settings.json`.
   - Use a short message that says what changed for the player.
-- Don't push. There's no remote, and pushing needs the user's OK.
+- **Push** only when the user asks or agrees: tag the release commit `vX.Y.Z` and push the branch and the tag
+  (`git push origin main` then `git push origin vX.Y.Z`).

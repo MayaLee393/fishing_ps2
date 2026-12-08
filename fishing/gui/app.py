@@ -10,6 +10,7 @@ from tkinter import ttk, messagebox
 
 import mss
 
+from fishing import VERSION
 from fishing.config import CONFIG_PATH, DEBUG_DIR, DEFAULTS, INVENTORY_PATH, load_prices, migrate_settings
 from fishing.debug import save_debug_image
 from fishing.engine import Engine
@@ -60,7 +61,7 @@ class App(InventoryTab, DetectionTab, SettingsTab):
 
     def __init__(self, root):
         self.root = root
-        root.title("Project Slayers 2: Fishing Macro")
+        root.title("Project Slayers 2: Fishing Macro v" + VERSION)
         root.resizable(True, True)
         self.cfg = dict(DEFAULTS)
         if os.path.exists(CONFIG_PATH):
