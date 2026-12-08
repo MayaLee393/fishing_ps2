@@ -9,3 +9,12 @@ __pycache__/
 assets/debug/
 assets/settings.json
 *.tmp
+
+# tool libraries and scratch output (see tools/_common.py)
+tools/.pylib/
+tools/work/
+*.mp4
+*.mkv
+
+# Claude Code per-machine settings (skills in .claude/skills are shared)
+.claude/settings.local.json

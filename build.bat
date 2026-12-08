@@ -20,6 +20,9 @@ echo ==============================
 if not exist fishingmacro.py goto NO_SCRIPT
 py -m py_compile fishingmacro.py
 if errorlevel 1 goto BAD_SCRIPT
+if not exist fishing\gui\app.py goto NO_SCRIPT
+py -m compileall -q fishing
+if errorlevel 1 goto BAD_SCRIPT
 echo fishingmacro.py found and has no syntax errors.
 
 echo.
