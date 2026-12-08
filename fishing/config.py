@@ -140,14 +140,13 @@ DEFAULTS = {
     "run_minutes": 0,
     "no_catch_minutes": 20,     # stop when nothing was caught for this long (0 = never)
     "error_level": 4,
-    "fail_pct": 95,             # dial closed with the progress dots below this % and no item = FAIL (line snapped)
 }
 # settings that belonged to the old bar minigame: reset to the new defaults when an older settings.json is loaded
-V2_RESET = ("bar", "ui_scale", "zone_gb", "hook_min", "pulse_period", "kp", "hover", "lead", "fail_pct", "calibrated",
+V2_RESET = ("bar", "ui_scale", "zone_gb", "hook_min", "pulse_period", "kp", "hover", "lead", "calibrated",
             "sel_bar")
 # settings that no longer exist (the dial has one control: left-click; A/D taps and bite clicks are always on)
 REMOVED = ("exit_btn", "sel_exit_btn", "mode", "deadband", "use_m2", "swap_buttons", "tap_keys", "click_bite",
-           "safe_floor", "max_miss_run", "start_pct", "fill_rate", "drain_rate")
+           "safe_floor", "max_miss_run", "start_pct", "fill_rate", "drain_rate", "fail_pct")
 
 
 def migrate_settings(cfg):

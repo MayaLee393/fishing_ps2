@@ -21,6 +21,9 @@ from fishing.vision.names import extract_name, name_similarity
 from fishing.vision.prompt import PROMPT_SCALES, find_prompt, load_collect_template, track_prompt
 
 
+CATCH_PCT = 85        # dial closed with at least this much progress = caught (the last dots fill as it closes)
+
+
 class Engine(threading.Thread):
     def __init__(self, s, inv=None):
         super().__init__(daemon=True)
@@ -758,11 +761,16 @@ class Engine(threading.Thread):
         except Exception:
             pass
 
+    def reel_low(self):
+        """True if the dial closed with the progress dots clearly not full (the line probably snapped).
+        The dial closes while the last dots fill, so 22 of 24 dots (92%) is still a catch."""
+        return self.real_pct is not None and self.real_pct < CATCH_PCT
+
     def after_minigame_manual(self, sct):
         """Reel-only mode: the minigame is over. Count the result, read the item name and watch what the player does."""
         s = self.s
         lp = self.real_pct
-        low = lp is not None and lp < s["fail_pct"]
+        low = self.reel_low()
         t0 = time.time()
         found = None
         while not self.stop.is_set() and time.time() - t0 < (0.4 if low else s["prompt_timeout"]):
@@ -940,12 +948,13 @@ class Engine(threading.Thread):
                         continue
 
                     lp = self.real_pct                 # progress dots (%) when the dial closed
-                    low = lp is not None and lp < s["fail_pct"]
+                    low = self.reel_low()
                     if low:                            # dots not full: the line snapped, unless an item prompt shows up anyway
                         self.state = "Checking the result"
-                        self.wait(0.4)
-                        sc_, box_, _ = self.scan_prompt(sct)
-                        low = not (box_ and sc_ >= s["match_thresh"])
+                        t_chk = time.time()
+                        while low and not self.stop.is_set() and time.time() - t_chk < 1.5:
+                            sc_, box_, _ = self.scan_prompt(sct)
+                            low = not (box_ and sc_ >= s["match_thresh"])
                     if low:
                         self.fails += 1                # the line snapped: the fish got away, nothing to collect
                         self.last_item = "(line snapped)"

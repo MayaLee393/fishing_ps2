@@ -34,7 +34,6 @@ class App(InventoryTab, DetectionTab, SettingsTab):
         ]),
         "reel": ("Reeling dial", [
             ("bar_gone", "Dial gone after (s)"),
-            ("fail_pct", "FAIL if progress dots below (%)"),
             ("lead", "Needle look-ahead (s)"),
             ("pulse_period", "Pulse period (s)"),
             ("kp", "Hold gain per degree"),

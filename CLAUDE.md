@@ -19,6 +19,9 @@ Items marked *verify* need the live game and can only be checked by the user.
 - [ ] In `tools/replay.py` the item name of the catch at ~36.5s comes out "name unreadable". This happened before
   the package split too. The static-frame test (`tools/testvis.py prompt`) reads it fine, so it's probably
   timing: the prompt fades or moves while it's read. Worth a look.
+- [x] 2026-12-07 Catches that ended at 22/24 dots (92%) were below `fail_pct` 95, so they went down the "line
+  snapped?" path with one prompt look after 0.4 s. Now `CATCH_PCT` = 85 in engine.py (setting removed), and below
+  it the prompt is looked for up to 1.5 s. Live check after the surge fix: 8/8 reels caught, surges peaked at +71°.
 - [x] 2026-12-07 The surge let-go fired on the green "Zz" resting-fish glow and dropped a fish off the left end.
   It now needs a red glow and an up-pointing arrow.
 - [x] 2026-12-07 `build.bat` closes a running fishingmacro.exe by itself (asks for admin if needed), retries the
@@ -71,6 +74,9 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
   - The ring ends at about ±130°, and the line snaps when the needle reaches about 126°.
   - The needle is the white pixels (min > 215) in 0.85–1.16R.
   - Progress is 24 yellow dots at r≈86 (0.50–0.66R) that fill clockwise while the needle is in the green.
+  - The dial closes while the last dots fill, so the last reading of a catch is often 22 or 23 of 24 (92–96%).
+  - Between fish (~10 s): Claim prompt ~3.3 s while T is held, catch splash, ~2.5 s macro waits (prompt_gone 0.5,
+    post_wait 1.0, a leftover-prompt scan ~0.36 s), cast, then ~3 s until the bite "!".
 - **Controls:** one button. Holding M1 moves the needle clockwise (right), about +110°/s with no fish; letting
   go, it falls back counter-clockwise (left), about -50°/s. Right-click does nothing (the mouse icon under the
   dial only ever lights its left half). At the start of a reel the needle sits still for about 0.9 s.
