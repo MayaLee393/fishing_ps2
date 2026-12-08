@@ -74,6 +74,8 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
 
 - Windows 10 and PowerShell 5.1. Python runs through `py` (3.13).
 - Git isn't on PATH, so call it by full path: `& "C:\Program Files\Git\cmd\git.exe" ...`.
+- GitHub: `origin` = https://github.com/MayaLee393/fishing_ps2 (public), branch `main`. The GitHub CLI is logged in;
+  call it as `& "C:\Program Files\GitHub CLI\gh.exe"` if `gh` isn't on PATH. Push only when the user asks or agrees.
 - Write files with LF line endings (`core.autocrlf=true` converts them).
 - Don't commit `assets/settings.json`, `assets/debug/`, `build/`, `dist/`, `tools/.pylib/`, `tools/work/` or videos.
   `.gitignore` covers these.
