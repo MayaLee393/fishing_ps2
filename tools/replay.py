@@ -6,7 +6,7 @@ usage: py tools/replay.py VIDEO [--start T0] [--end T1] [--error LEVEL]
   --end    stop when the video reaches this second (default: end of the video)
   --error  the 'error_level' setting (default 4)
 The video must be a full-screen capture at the size the default regions expect (1920x1020), or set ui_scale.
-Prints state changes, catches/fails, each click/key event and how long M1/M2 were held per video second.
+Prints state changes, catches/fails, each click/key event and how long M1 was held per video second (M2 should stay 0).
 """
 import argparse
 import collections

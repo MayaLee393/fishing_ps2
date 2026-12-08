@@ -14,7 +14,8 @@ from fishing.config import DEBUG_DIR
 from fishing.debug import save_debug_image
 from fishing.inventory import Inventory
 from fishing.system import beep, foreground_title
-from fishing.vision.dial import analyze_dial, dial_center, dial_visible, find_bite, key_boxes, key_lit, wrap180
+from fishing.vision.dial import (SURGE_MIN, analyze_dial, arrow_box, dial_center, dial_visible, find_bite,
+                                 key_boxes, key_lit, surge_glow, wrap180)
 from fishing.vision.locate import find_dial, locate_regions
 from fishing.vision.names import extract_name, name_similarity
 from fishing.vision.prompt import PROMPT_SCALES, find_prompt, load_collect_template, track_prompt
@@ -37,14 +38,12 @@ class Engine(threading.Thread):
         self.est_pct = None
         self.t0 = time.time()
         self.mouse_down = False
-        self.right_down = False
         self.last_progress = None      # 0..1 progress dots when the dial closed (1 = caught)
         self.key_taps = 0
         self.last_hook_click = 0.0
         self.template = load_collect_template()
         self.info = ""                 # live detail line shown in the overlay
         self.error = None
-        self.last_exit_frac = 0.0
         self.false_start = False
         self.last_prompt_score = 0.0
         self.fg_title = ""
@@ -52,10 +51,6 @@ class Engine(threading.Thread):
         self.last_debug = None
         self.relocated = 0
         self.reloc_note = ""
-        self.swap_learned = None       # set when the macro finds the mouse buttons work the other way round
-        self.dir_score = 0.0           # evidence that the buttons are right (+) or swapped (-), see check_direction
-        self.dir_total = 0.0
-        self.dir_moves = 0
 
     # session counters live in the inventory so they keep counting across F6 stop/start
     @property
@@ -87,36 +82,13 @@ class Engine(threading.Thread):
             pydirectinput.mouseUp(button="left")
         self.mouse_down = down
 
-    def set_right(self, down):
-        if down and not self.right_down:
-            pydirectinput.mouseDown(button="right")
-        elif not down and self.right_down:
-            pydirectinput.mouseUp(button="right")
-        self.right_down = down
-
-    def pull(self, direction):
-        """direction: -1 = pull the needle left (counter-clockwise), +1 = right (clockwise), 0 = let go."""
-        left_btn_pulls_left = not self.s.get("swap_buttons")
-        want_left = (direction < 0) if left_btn_pulls_left else (direction > 0)
-        want_right = (direction != 0) and not want_left
-        if want_right and not self.s.get("use_m2", True):
-            want_right = False
-        # release first, then press: never both buttons at once
-        if not want_left:
-            self.set_mouse(False)
-        if not want_right:
-            self.set_right(False)
-        if want_left:
-            self.set_mouse(True)
-        if want_right:
-            self.set_right(True)
+    def reel(self, hold):
+        """The dial has one control: hold left-click = the needle moves right (clockwise),
+        let go = it falls back left."""
+        self.set_mouse(bool(hold))
 
     def release_all(self):
         self.set_mouse(False)
-        try:
-            self.set_right(False)
-        except Exception:
-            pass
         for k in ("t", "a", "d"):
             try:
                 pydirectinput.keyUp(k)
@@ -214,7 +186,7 @@ class Engine(threading.Thread):
                 abs(cx + mon["left"] - ocx) > 8 or abs(cy + mon["top"] - ocy) > 8):
             self.relocate(sct)
 
-    REGION_KEYS = ("bar", "exit_btn", "prompt_area", "ui_scale")
+    REGION_KEYS = ("bar", "prompt_area", "ui_scale")
 
     def regions_snapshot(self):
         return {k: (list(self.s[k]) if isinstance(self.s.get(k), list) else self.s.get(k)) for k in self.REGION_KEYS}
@@ -480,6 +452,13 @@ class Engine(threading.Thread):
             pass
         return out
 
+    def surge_shown(self, sct):
+        """True while the red "^^" arrow above the dial shows: the fish is surging right (fast)."""
+        try:
+            return surge_glow(self.grab(sct, arrow_box(self.s["bar"], self.s.get("ui_scale", 1.0)), np.uint8)) > SURGE_MIN
+        except Exception:
+            return False
+
     def no_catch_timeout(self):
         """True (and stops the macro) when nothing was caught for 'no_catch_minutes'. A catch = an item reeled up."""
         m = float(self.s.get("no_catch_minutes", 0) or 0)
@@ -540,7 +519,7 @@ class Engine(threading.Thread):
             if self.minigame_active(sct) and self.confirm_minigame(sct):
                 return "seen"
             # the bite: a yellow '!' with a mouse under it -> click to hook the fish
-            if s.get("click_bite", True) and now - last_bite >= (0.2 if s.get("low_power") else 0.08):
+            if now - last_bite >= (0.2 if s.get("low_power") else 0.08):
                 last_bite = now
                 pos = self.check_bite(sct)
                 if pos is not None:
@@ -592,64 +571,6 @@ class Engine(threading.Thread):
         except Exception:
             pass
 
-    def swap_buttons(self, st, t):
-        self.s["swap_buttons"] = not self.s.get("swap_buttons")
-        self.swap_learned = self.s["swap_buttons"]
-        self.warning = ("The mouse buttons work the other way in your game - swapped them "
-                        "(Settings: 'Swap buttons' is now %s)" % ("on" if self.swap_learned else "off"))
-        self.dir_score = self.dir_total = 0.0
-        self.dir_moves = 0
-        st["trace"].clear()
-        st["win"], st["wrong_since"], st["judge_after"] = None, None, t + 0.6
-
-    def check_direction(self, st, t, needle, held):
-        """Finds out if the mouse buttons are swapped in this game. Called once per new frame while reeling.
-        held: the way the macro is pulling now (-1 left, +1 right, 0 not pulling). Returns True if it swapped them.
-        1) Each time the pull changes, the needle's speed should change the same way. This is summed up over
-           the whole run (the fish's own pull mostly cancels out), and a clear 'wrong way' swaps the buttons.
-        2) Before there's enough of 1): if a pull is held and the needle keeps moving the other way, swap.
-           (A strong fish can do this too, so it's not used once 1) says the buttons are right.)"""
-        W, LAG = 0.15, 0.05
-        tr = st["trace"]
-        tr.append((t, needle, held))
-        while tr and tr[0][0] < t - 0.6:
-            tr.popleft()
-
-        # 1) speed change vs pull change, in 0.15 s windows (speed measured 0.05 s later than the pull)
-        if t - st["win_t"] >= W:
-            st["win_t"] = t
-            ps = [p for (tt, _, p) in tr if t - W - LAG <= tt < t - LAG]
-            ns = [(tt, n) for (tt, n, _) in tr if t - W <= tt <= t]
-            win = None
-            if len(ps) >= 2 and len(ns) >= 2 and all(abs(n) < 124 for _, n in ns):
-                win = (sum(ps) / len(ps), (ns[-1][1] - ns[0][1]) / max(ns[-1][0] - ns[0][0], 1e-3), t)
-            prev = st["win"]
-            if win and prev and win[2] - prev[2] < 1.6 * W:
-                dp, dv = win[0] - prev[0], win[1] - prev[1]
-                self.dir_score += dp * dv
-                self.dir_total += abs(dp * dv)
-                self.dir_moves += abs(dp) > 0.3
-            st["win"] = win
-            if self.dir_moves >= 6 and self.dir_score < -400 and self.dir_score < -0.5 * self.dir_total:
-                self.swap_buttons(st, t)
-                return True
-
-        # 2) a held pull that moves the needle the wrong way
-        if self.dir_score > 300 or t < st["judge_after"] or st["flips"] >= 2:
-            st["wrong_since"] = None
-            return False
-        recent = [x for x in tr if x[0] >= t - 0.3]
-        steady = held != 0 and t - recent[0][0] >= 0.25 and all(x[2] == held for x in recent)
-        if steady and (needle - recent[0][1]) * held < -12:
-            st["wrong_since"] = st["wrong_since"] or t
-            if t - st["wrong_since"] >= 0.15:
-                st["flips"] += 1
-                self.swap_buttons(st, t)
-                return True
-        else:
-            st["wrong_since"] = None
-        return False
-
     def minigame(self, sct):
         """Plays the reeling dial: keep the needle in the green arc (left-click pulls it left, right-click right)
         and tap A / D when the game shows that key."""
@@ -677,9 +598,7 @@ class Engine(threading.Thread):
         self.game_fps = None
         seen_frames = 0
         last_reloc = 0.0
-        duty, direction = 0.0, 0
-        dirst = {"trace": deque(), "win": None, "win_t": start, "wrong_since": None, "flips": 0,
-                 "judge_after": start + 0.3}
+        surge = False
 
         self.check_scale(sct)
         self.false_start = False
@@ -688,7 +607,7 @@ class Engine(threading.Thread):
             if now - start > s["minigame_timeout"]:
                 break
             if not self.focus_ok():
-                self.pull(0)
+                self.reel(False)
                 self.state = "PAUSED - click on the game window"
                 self.info = "Window in front is '%s'" % self.fg_title
                 time.sleep(0.1)
@@ -706,7 +625,7 @@ class Engine(threading.Thread):
                 d = analyze_dial(img, s)
             if d is None or not dial_visible(d):
                 # dial gone: the minigame is over (caught, or the line snapped) - or not shown yet
-                self.pull(0)
+                self.reel(False)
                 gone_since = gone_since or now
                 if seen_frames == 0:
                     if now - start > 3.0:
@@ -739,15 +658,10 @@ class Engine(threading.Thread):
             while hist and hist[0][0] < now - 0.6:
                 hist.popleft()
 
-            # --- button direction check (are the mouse buttons swapped in this game?)
-            if fresh:
-                held = direction if (self.mouse_down or self.right_down) else 0
-                if self.check_direction(dirst, frame_t, needle, held):
-                    self.pull(0)
-
-            # --- A / D key prompts beside the dial: tap the lit key (several times while it stays lit)
-            if s.get("tap_keys", True) and now - key_t >= key_every:
+            # --- the red up-arrow above the dial (fish surging right) and the A / D key prompts beside it
+            if now - key_t >= key_every:
                 key_t = now
+                surge = self.surge_shown(sct)
                 lit = self.lit_keys(sct)
                 for k in ("a", "d"):
                     if k not in lit:
@@ -761,7 +675,7 @@ class Engine(threading.Thread):
                         self.key_taps += 1
 
             if prog >= 0.999:                           # all dots full: caught - let go and wait for the dial to close
-                self.pull(0)
+                self.reel(False)
                 self.info = "Caught! waiting for the dial to close"
                 time.sleep(0.03)
                 continue
@@ -783,63 +697,52 @@ class Engine(threading.Thread):
             if err > 0 and now >= lapse_until and not danger and random.random() < (0.03 * err) * loop_period:
                 lapse_until = now + random.uniform(0.08, 0.15 + 0.03 * err)
             predicted = y + v * lead - offset
-            u = s["hover"] + s["kp"] * (1.5 if danger else 1.0) * predicted   # + = pull left, - = pull right
-
+            # how much of the time to hold left-click: more the further left the needle is (or is heading)
+            duty = max(0.0, min(1.0, -(s["hover"] + s["kp"] * (1.5 if danger else 1.0) * predicted)))
             if now < lapse_until:
-                want_dir, duty = 0, 0.0
-            elif s["mode"] == "pulse":
-                duty = min(1.0, abs(u))
-                want_dir = -1 if u > 0 else 1
-                if now - period_start >= cur_period:
-                    period_start = now
-                    cur_period = s["pulse_period"] * (random.uniform(0.85, 1.2) if err > 0 else 1.0)
-                on_time = duty * cur_period
-                off_time = cur_period - on_time
-                if on_time < 0.015:
-                    want_dir = 0
-                elif off_time >= 0.015 and (now - period_start) >= on_time:
-                    want_dir = 0
-                next_edge = period_start + (on_time if want_dir != 0 and off_time >= 0.015 else cur_period)
-            else:                                       # hold (and tap): press while outside the deadband
-                db = s["deadband"]
-                if predicted > db:
-                    want_dir = -1
-                elif predicted < -db:
-                    want_dir = 1
-                else:
-                    want_dir = -1 if s["hover"] >= 0.5 else 0
-                duty = 1.0 if want_dir else 0.0
-            direction = want_dir
-            self.pull(direction)
+                duty = 0.0
+            if surge and needle > -90:
+                duty = 0.0                              # fish surging right: let go so the needle falls back
+
+            # click pulses: hold for duty x period, then let go
+            if now - period_start >= cur_period:
+                period_start = now
+                cur_period = s["pulse_period"] * (random.uniform(0.85, 1.2) if err > 0 else 1.0)
+            on_time = duty * cur_period
+            off_time = cur_period - on_time
+            hold = on_time >= 0.015 and (off_time < 0.015 or (now - period_start) < on_time)
+            next_edge = period_start + (on_time if hold and off_time >= 0.015 else cur_period)
+            self.reel(hold)
 
             if fresh:
                 mg_log.append((round(now - start, 3), round(needle, 1), lo, hi, round(prog, 3),
-                               int(self.mouse_down), int(self.right_down), round(duty, 2)))
+                               int(self.mouse_down), int(surge), round(duty, 2)))
             fps_txt = ""
             if self.game_fps is not None and self.game_fps < 25:
                 fps_txt = " | game lagging (~%d fps)" % self.game_fps
             side = "in zone" if lo <= needle <= hi else ("RIGHT of zone" if e > 0 else "LEFT of zone")
-            self.info = "progress %d%% | needle %+.0f° %s | %s%s" % (
-                self.real_pct, e, side,
-                "left-click" if self.mouse_down else ("right-click" if self.right_down else "no click"), fps_txt)
+            self.info = "progress %d%% | needle %+.0f° %s | %s%s%s" % (
+                self.real_pct, e, side, "holding click" if self.mouse_down else "click released",
+                " | fish surging, letting go" if surge else "", fps_txt)
             wait = loop_period - (time.time() - now)
             if next_edge is not None:
                 wait = min(wait, next_edge - time.time())
             time.sleep(max(0.002, wait) + (random.uniform(0.0, 0.003) if err > 0 else 0.0))
 
-        self.pull(0)
+        self.reel(False)
         self.est_pct = None
         self.save_minigame_log(mg_log)
 
     def save_minigame_log(self, rows):
-        """Writes assets/debug/minigame_*.csv: time, needle angle, zone from/to (deg), progress, left, right, duty."""
+        """Writes assets/debug/minigame_*.csv: time, needle angle, zone from/to (deg), progress, click held,
+        surge arrow shown, hold duty."""
         if len(rows) < 5:
             return
         try:
             os.makedirs(DEBUG_DIR, exist_ok=True)
             path = os.path.join(DEBUG_DIR, "minigame_" + time.strftime("%Y%m%d_%H%M%S") + ".csv")
             with open(path, "w") as f:
-                f.write("t,needle_deg,zone_from,zone_to,progress,left_down,right_down,duty\n")
+                f.write("t,needle_deg,zone_from,zone_to,progress,click,surge,duty\n")
                 for r in rows:
                     f.write(",".join("" if v is None else str(v) for v in r) + "\n")
             old = sorted(x for x in os.listdir(DEBUG_DIR) if x.startswith("minigame_"))[:-8]

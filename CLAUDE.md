@@ -1,7 +1,7 @@
 # Project Slayers 2 fishing macro
 
 A Windows-only Python/tkinter macro for the fishing minigame in the Roblox game Project Slayers 2.
-It casts, clicks the bite "!", plays the reeling dial (M1/M2 + A/D taps), and collects the catch with T.
+It casts, clicks the bite "!", plays the reeling dial (hold/release M1 + A/D taps), and collects the catch with T.
 It tracks the inventory and money.
 
 ## Requested updates / TODO (keep this list current)
@@ -9,22 +9,20 @@ It tracks the inventory and money.
 When the user asks for a change, add it here, then tick it off with the date and commit when it's done.
 Items marked *verify* need the live game and can only be checked by the user.
 
-- [ ] *verify* After the button fix, check that fish get caught. The macro should swap the buttons by itself
-  on the first fish (overlay warning, Settings "Swap buttons" turns on).
+- [ ] *verify* Check the one-button reeling and the early let-go on surges in the live game (fewer snaps to the right).
+  The CSV logs now have a `surge` column.
 - [ ] The replay baseline video (`Roblox 2026-12-07 14-45-42.mp4`) is no longer on this PC. Record a new one.
 - [ ] *verify* Tune `kp` / `hover` (reel PWM) on real fish. Check whether more fish get caught and fewer lines snap.
-- [ ] Rebuild the exe with `build.bat`. The 19:57 build has the first (fooled) direction check.
+- [ ] Rebuild the exe with `build.bat`. The 19:57 build still has the swap-buttons logic, which makes wrong swaps.
 - [ ] Old name pictures in `assets/item_names.json` were cut from the old prompt and won't match the new one.
   New ones are learned as "Unknown N"; rename them in the Inventory tab.
 - [ ] In `tools/replay.py` the item name of the catch at ~36.5s comes out "name unreadable". This happened before
   the package split too. The static-frame test (`tools/testvis.py prompt`) reads it fine, so it's probably
   timing: the prompt fades or moves while it's read. Worth a look.
-- [x] 2026-12-07 High fail rate: the live logs showed M2 held the whole time while the needle slid left until
-  the line snapped (8 of 8 fish), so the buttons were reversed. The engine now checks the direction while
-  reeling and swaps the buttons itself; the window saves it as `swap_buttons`.
-- [x] 2026-12-07 The first direction check made wrong swaps when a strong fish overpowered the pull. It now
-  mainly judges how the needle's speed changes when the pull changes (checked on the live logs: never swaps
-  when right, fixes a wrong setting within 3 s).
+- [x] 2026-12-07 Play the dial as the game shows it: M1 only (hold = needle right, let go = it falls left).
+  Removed right-click, swap buttons and the self-learning direction check: right-click does nothing, the swap
+  only "worked" because it meant releasing M1, and the check made wrong swaps on strong fish (snaps to the right).
+  Let go early when the red "^^" surge arrow shows. Removed unused settings (settings_version 3).
 - [x] 2026-12-07 Updated the macro for the Dec 2026 fishing minigame (dial, bite "!", Claim prompt).
 - [x] 2026-12-07 Split the single 3300-line `fishingmacro.py` into the `fishing/` package. Added `tools/`,
   this file and the project skills.
@@ -45,7 +43,7 @@ Items marked *verify* need the live game and can only be checked by the user.
 | `fishingmacro.py` | A thin launcher: the Windows-only check, then `fishing.gui.app.main()`. `FISHING_MACRO_TEST=1` skips the Windows check. |
 | `system.py` | DPI awareness, `pydirectinput.PAUSE = 0`, `beep`, `foreground_title`. |
 | `config.py` | `APP_DIR` (the project root, or the exe's folder when frozen), the asset paths, `DEFAULTS`, `V2_RESET`, `migrate_settings`, the price file. |
-| `vision/dial.py` | The reeling dial: `analyze_dial`, `dial_visible`, `key_boxes`/`key_lit` (A/D), `find_bite` (yellow "!"). Constants `REF_DIAL`, `REF_R`. |
+| `vision/dial.py` | The reeling dial: `analyze_dial`, `dial_visible`, `key_boxes`/`key_lit` (A/D), `arrow_box`/`surge_glow` (the "^^" surge arrow), `find_bite` (yellow "!"). Constants `REF_DIAL`, `REF_R`. |
 | `vision/prompt.py` | The "Claim" template (base64), `find_prompt`/`track_prompt` (multi-scale NCC). |
 | `vision/names.py` | Item-name crop above the prompt: `extract_name`, `drop_weight`, `name_similarity`. |
 | `vision/locate.py` | Auto-locate: `find_dial` (`_radial_center`, the tick-axis intersection), `locate_regions` (scales every region by `ui_scale`). |
@@ -68,20 +66,22 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
   - The ring ends at about ±130°, and the line snaps when the needle reaches about 126°.
   - The needle is the white pixels (min > 215) in 0.85–1.16R.
   - Progress is 24 yellow dots at r≈86 (0.50–0.66R) that fill clockwise while the needle is in the green.
-- **Controls:** in the user's live game M2 pulls the needle left (CCW) at about 90°/s, so `swap_buttons` is on
-  (the video had suggested the opposite). `Engine.check_direction` re-checks this while reeling:
-  1) over the whole run it sums (change in pull) x (change in needle speed) in 0.15 s windows; clearly negative
-  (≥6 pull changes, score < -400 and < -0.5 x total) means swapped. 2) Only while that score is ≤ 300: a pull
-  held 0.25 s that moves the needle >12° the wrong way also swaps (max 2 per fish). A strong fish can drag the
-  needle ~160°/s against a full pull, which is why 2) alone was not safe (it caused wrong swaps).
-  At the start of a reel the needle sits still for about 0.9 s.
+- **Controls:** one button. Holding M1 moves the needle clockwise (right), about +110°/s with no fish; letting
+  go, it falls back counter-clockwise (left), about -50°/s. Right-click does nothing (the mouse icon under the
+  dial only ever lights its left half). At the start of a reel the needle sits still for about 0.9 s.
+  - Chevrons beside the needle show which way it's being moved (green = M1 held, red = outside the green).
+  - **Fish arrow** above the dial at (0, -312) from the centre (`ARROW_DY`): white "vv" = the fish pulls left
+    (about -40°/s net even with M1 held); red-glowing "^^" = it surges right, +100..150°/s with M1 released, for
+    about 1 s. The glow fades in about 0.4 s before the needle moves. `surge_glow` = share of pixels with
+    R - B > 10 in a 120x90 box (water is blue): 0 normally (also with "vv"), ~0.006 fading in, ~0.38 full;
+    `SURGE_MIN` = 0.004. While it shows, the engine lets go of M1 (unless the needle is already left of -90°).
   - A/D key caps light up at center ±256px x, y -2. Tap the lit key.
-  - The mouse icon under the dial shows the player's input.
 - **Claim prompt:** "T  <Item>, 2.07 kg / Claim" at the rod tip. Its position and size move with the camera.
   - The template comes from frame 36.0, box (1097,361) 47x18. Match scores are 0.81–1.00 when it's shown and
     ≤ 0.55 when it isn't. The threshold is 0.62.
   - The name sits about 19px above the prompt. `drop_weight` removes the "2.07 kg" part.
-- **Settings:** `settings_version` is 2. Older files get the `V2_RESET` keys reset to the defaults.
+- **Settings:** `settings_version` is 3. Files older than 2 get the `V2_RESET` keys reset to the defaults;
+  the `REMOVED` keys are dropped from every file.
 
 ## Conventions
 

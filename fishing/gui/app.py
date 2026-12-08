@@ -37,9 +37,8 @@ class App(InventoryTab, DetectionTab, SettingsTab):
             ("fail_pct", "FAIL if progress dots below (%)"),
             ("lead", "Needle look-ahead (s)"),
             ("pulse_period", "Pulse period (s)"),
-            ("kp", "Pulse gain per degree"),
-            ("hover", "Left-click bias (-1..1)"),
-            ("deadband", "Deadband (deg, hold mode)"),
+            ("kp", "Hold gain per degree"),
+            ("hover", "Hold bias (higher = needle sits more left)"),
             ("tap_interval", "A/D tap interval (s)"),
             ("zone_gb", "Green zone color threshold"),
             ("hook_min", "Needle brightness min"),
@@ -229,9 +228,6 @@ class App(InventoryTab, DetectionTab, SettingsTab):
             messagebox.showerror("Invalid value", "One of the numeric fields isn't a number.")
             return None
         s["error_level"] = float(self.vars["error_level"].get())
-        s["mode"] = self.vars["mode"].get()
-        for key in ("use_m2", "swap_buttons", "tap_keys", "click_bite"):
-            s[key] = bool(self.vars[key].get())
         s["require_focus"] = bool(self.vars["require_focus"].get())
         s["low_power"] = bool(self.vars["low_power"].get())
         s["read_names"] = bool(self.vars["read_names"].get())
@@ -362,10 +358,6 @@ class App(InventoryTab, DetectionTab, SettingsTab):
 
         # ---- macro status
         e = self.engine
-        if e and e.swap_learned is not None and bool(self.cfg.get("swap_buttons")) != e.swap_learned:
-            self.cfg["swap_buttons"] = e.swap_learned          # the macro found the buttons work the other way
-            self.vars["swap_buttons"].set(e.swap_learned)
-            self.save()
         if e and e.is_alive():
             el = int(time.time() - e.t0) if e.state and not e.state.startswith("Starting") else 0
             pct = (f" | {'game' if e.real_pct is not None else 'est'} {e.est_pct:.0f}%") if e.est_pct is not None else ""
@@ -390,7 +382,7 @@ class App(InventoryTab, DetectionTab, SettingsTab):
                     self.overlay = None
                 self.root.deiconify()
                 if e.relocated:
-                    for k in ("bar", "exit_btn", "prompt_area", "ui_scale"):
+                    for k in ("bar", "prompt_area", "ui_scale"):
                         self.cfg[k] = list(e.s[k]) if isinstance(e.s[k], (list, tuple)) else e.s[k]
                     self.cfg["calibrated"] = True
                     self.save()

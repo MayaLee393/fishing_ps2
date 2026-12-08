@@ -8,7 +8,6 @@ from fishing.vision.dial import REF_DIAL, REF_R, analyze_dial, dial_region, dial
 
 # ---- auto-locate: finds the reeling dial (its green zone arc), then places the other regions around it ----
 REF_PROMPT = (250, 80, 1450, 800)
-REF_XBTN = (1658, 752, 30, 30)          # the small X (close) button below-right of the dial (only drawn, not used)
 
 
 def _lime(img):
@@ -139,7 +138,5 @@ def locate_regions(img, s, strict=True, wide=True):
     pl = int(max(0, cx + (REF_PROMPT[0] - REF_DIAL[0]) * k))
     pt = int(max(0, cy + (REF_PROMPT[1] - REF_DIAL[1]) * k))
     prompt = [pl, pt, max(150, min(int(REF_PROMPT[2] * k), W - pl)), max(60, min(int(REF_PROMPT[3] * k), H - pt))]
-    xb = [int(cx + (REF_XBTN[0] - REF_DIAL[0]) * k), int(cy + (REF_XBTN[1] - REF_DIAL[1]) * k),
-          int(REF_XBTN[2] * k), int(REF_XBTN[3] * k)]
     note = "Locked on the dial (UI scale %.2f)" % k
-    return {"bar": reg, "exit_btn": xb, "prompt_area": prompt, "ui_scale": round(k, 3)}, note
+    return {"bar": reg, "prompt_area": prompt, "ui_scale": round(k, 3)}, note

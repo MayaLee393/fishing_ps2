@@ -2,7 +2,6 @@
 import tkinter as tk
 from tkinter import ttk
 
-from fishing.config import DEFAULTS
 
 
 
@@ -34,20 +33,7 @@ class SettingsTab:
         numeric(fr, fields)
 
         fr, fields = group(right, "reel")
-        ttk.Label(fr, text="Mode").grid(row=0, column=0, sticky="w", **pad)
-        self.vars["mode"] = tk.StringVar(value=self.cfg["mode"])
-        ttk.Combobox(fr, textvariable=self.vars["mode"], values=["pulse", "hold"], width=8,
-                     state="readonly").grid(row=0, column=1, **pad)
-        numeric(fr, fields, start=1)
-        row = len(fields) + 1
-        for key, text in (("use_m2", "Use right-click to pull the needle right"),
-                          ("swap_buttons", "Swap buttons (left-click pulls RIGHT in my game)"),
-                          ("tap_keys", "Tap A / D when the game shows that key"),
-                          ("click_bite", "Click when the yellow '!' bite icon appears")):
-            self.vars[key] = tk.BooleanVar(value=bool(self.cfg.get(key, DEFAULTS[key])))
-            ttk.Checkbutton(fr, text=text, variable=self.vars[key]).grid(row=row, column=0, columnspan=2,
-                                                                         sticky="w", **pad)
-            row += 1
+        numeric(fr, fields)
 
         b = ttk.LabelFrame(right, text="Human error")
         b.pack(fill="x", **pad)

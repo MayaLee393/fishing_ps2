@@ -101,23 +101,16 @@ DEBUG_DIR = os.path.join(ASSETS_DIR, "debug")
 DEFAULTS = {
     # regions are [left, top, width, height] in screen pixels (from a 1920x1020 capture;
     # use the Select buttons to match your own screen)
-    "settings_version": 2,      # 2 = the round dial minigame (Dec 2026 update)
+    "settings_version": 3,      # 2 = the round dial minigame (Dec 2026 update), 3 = unused settings removed
     "bar": [1330, 379, 344, 344],          # the reeling DIAL: a square centred on it (name kept for old settings)
-    "exit_btn": [1658, 752, 30, 30],       # (no longer used: the old red Exit button is gone)
     "prompt_area": [250, 80, 1450, 800],   # big search box: the T prompt / bite '!' follow the fishing rod
     "ui_scale": 1.0,            # size of the game's UI compared with my 1920x1020 recording (set by Auto-locate)
     "zone_gb": 90,              # green zone ticks: green minus blue must exceed this
     "hook_min": 215,            # needle pixels: every channel brighter than this
-    "mode": "pulse",            # pulse = rapid clicks whose length scales with error (recommended)
-    "pulse_period": 0.08,       # seconds per click cycle in pulse mode
-    "kp": 0.04,                 # pulse: extra click duty per degree the needle is off the zone centre
-    "hover": 0.15,              # pulse: left-click duty that holds the needle still (the fish pulls right)
+    "pulse_period": 0.08,       # seconds per click cycle (left-click is held for part of each cycle)
+    "kp": 0.04,                 # extra hold time per degree the needle is left of the zone centre
+    "hover": 0.15,              # hold bias: higher = let go sooner, so the needle sits further left in the green
     "lead": 0.12,               # seconds of look-ahead for the needle
-    "deadband": 3,              # degrees
-    "use_m2": True,             # use right-click to pull the needle right (False = left-click only)
-    "swap_buttons": False,      # True if in your game left-click pulls RIGHT (swaps the two buttons)
-    "tap_keys": True,           # tap A / D when the game shows that key beside the dial
-    "click_bite": True,         # click when the yellow '!' bite icon appears
     "tap_interval": 0.06,
     "cast_wait": 0.6,           # short pause after the cast click before watching for a bite
     "bar_timeout": 90.0,         # no bite after this long -> recast
@@ -147,20 +140,19 @@ DEFAULTS = {
     "run_minutes": 0,
     "no_catch_minutes": 20,     # stop when nothing was caught for this long (0 = never)
     "error_level": 4,
-    "safe_floor": 30,           # never let the ESTIMATED percentage drop below this (%)
-    "max_miss_run": 0.7,        # never stay outside the zone longer than this (s)
     "fail_pct": 95,             # dial closed with the progress dots below this % and no item = FAIL (line snapped)
-    "start_pct": 0,             # (old bar minigame, unused)
-    "fill_rate": 10.0,          # (old bar minigame, unused)
-    "drain_rate": 14.0,         # (old bar minigame, unused)
 }
 # settings that belonged to the old bar minigame: reset to the new defaults when an older settings.json is loaded
-V2_RESET = ("bar", "exit_btn", "ui_scale", "zone_gb", "hook_min", "pulse_period", "kp", "hover", "lead", "deadband",
-            "fail_pct", "start_pct", "safe_floor", "max_miss_run", "calibrated", "sel_bar", "sel_exit_btn")
+V2_RESET = ("bar", "ui_scale", "zone_gb", "hook_min", "pulse_period", "kp", "hover", "lead", "fail_pct", "calibrated",
+            "sel_bar")
+# settings that no longer exist (the dial has one control: left-click; A/D taps and bite clicks are always on)
+REMOVED = ("exit_btn", "sel_exit_btn", "mode", "deadband", "use_m2", "swap_buttons", "tap_keys", "click_bite",
+           "safe_floor", "max_miss_run", "start_pct", "fill_rate", "drain_rate")
 
 
 def migrate_settings(cfg):
-    """Older settings.json (vertical bar minigame) -> reset the reeling/detection values to the dial defaults."""
+    """Older settings.json (vertical bar minigame) -> reset the reeling/detection values to the dial defaults.
+    Settings that no longer exist are dropped."""
     if int(cfg.get("settings_version", 1) or 1) < 2:
         for k in V2_RESET:
             if k in DEFAULTS:
@@ -168,4 +160,7 @@ def migrate_settings(cfg):
             else:
                 cfg.pop(k, None)
         cfg["settings_version"] = 2
+    for k in REMOVED:
+        cfg.pop(k, None)
+    cfg["settings_version"] = max(3, int(cfg.get("settings_version", 3) or 3))
     return cfg

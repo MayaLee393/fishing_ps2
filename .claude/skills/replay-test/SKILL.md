@@ -20,7 +20,7 @@ py tools\replay.py "<video>" --start <T0> [--end <T1>] [--error 4]
 - The `catches`/`fails` summary should match what happens in the video.
 - `click` should come right after the bite "!" appears. `keyDown 'a'/'d'` should come while that key cap is lit.
   `keyDown 't'` … `keyUp 't'` should happen while the Claim prompt is shown.
-- `held seconds per video second` gives the M1 (left) / M2 (right) hold time per second.
+- `held seconds per video second` gives the M1 hold time per second (M2 should always be 0).
   Compare it with the mouse icon in `py tools\track.py`.
 
 ## Baseline (Roblox 2026-12-07 14-45-42.mp4, `--start 9 --end 70`)

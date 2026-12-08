@@ -12,13 +12,15 @@ def runs_of(idx):
 
 # ---- the reeling dial (measured from a 1920x1020 recording, UI scale 1) ----
 # A round dial with a ring of ticks. A GREEN arc of ticks near the top is the safe zone; a white NEEDLE moves along
-# the ring (the fish pulls it). Holding left-click pulls the needle counter-clockwise (left), right-click clockwise
-# (right). Yellow dots on an inner ring fill up clockwise while the needle stays in the green: all dots = caught.
+# the ring. Holding left-click moves the needle clockwise (right); letting go, it falls back counter-clockwise (left).
+# Yellow dots on an inner ring fill up clockwise while the needle stays in the green: all dots = caught.
 # Needle at the end of the ring = "The line snapped". Sometimes an A or D key cap lights up beside the dial: tap it.
+# An arrow above the dial shows what the fish does: white "vv" = pulling left, red-glowing "^^" = surging right fast.
 REF_DIAL = (1502, 551)       # dial centre in the reference recording
 REF_R = 147.0                # radius of the ring of ticks (middle of the ticks)
 DIAL_HALF = 172              # the "bar" setting = a square of 2*DIAL_HALF around the dial centre
 KEY_DX, KEY_DY = 256, -2     # A key cap left of the centre, D key cap right of it
+ARROW_DY = -312              # the fish arrow above the dial (centre of it, from the dial centre)
 _GEOM = {}
 
 
@@ -163,3 +165,22 @@ def find_bite(img, k=1.0):
         if dark >= 10 * k * k:                                      # the dark '!' in the middle
             return (x0 + bw // 2, y0 + bh // 2)
     return None
+
+
+def arrow_box(region, k=1.0):
+    """Screen box around the fish arrow above the dial."""
+    cx, cy = dial_center(region)
+    k = float(k or 1.0)
+    return (int(round(cx - 60 * k)), int(round(cy + (ARROW_DY - 45) * k)), int(round(120 * k)), int(round(90 * k)))
+
+
+def surge_glow(img):
+    """img: RGB of the arrow box. Share of reddish pixels (the red glow behind the "^^" surge arrow).
+    The box is over the water, which is blue, so anything redder than blue is the glow."""
+    img = img.astype(np.int16)
+    if img.size == 0:
+        return 0.0
+    return float(((img[:, :, 0] - img[:, :, 2]) > 10).mean())
+
+
+SURGE_MIN = 0.004            # surge_glow above this = the fish is surging right (fading in: ~0.006, full: ~0.38)
