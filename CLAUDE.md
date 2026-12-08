@@ -9,8 +9,9 @@ It tracks the inventory and money.
 When the user asks for a change, add it here, then tick it off with the date and commit when it's done.
 Items marked *verify* need the live game and can only be checked by the user.
 
-- [ ] *verify* M1/M2 direction in the live game. M1 = needle left (CCW) is inferred from the video.
-  If it's reversed, set `swap_buttons`.
+- [ ] *verify* After the button fix, check that fish get caught. The macro should swap the buttons by itself
+  on the first fish (overlay warning, Settings "Swap buttons" turns on).
+- [ ] The replay baseline video (`Roblox 2026-12-07 14-45-42.mp4`) is no longer on this PC. Record a new one.
 - [ ] *verify* Tune `kp` / `hover` (reel PWM) on real fish. Check whether more fish get caught and fewer lines snap.
 - [ ] Rebuild the exe with `build.bat`. `dist\fishingmacro.exe` is still the pre-Dec-2026 version.
 - [ ] Old name pictures in `assets/item_names.json` were cut from the old prompt and won't match the new one.
@@ -18,6 +19,9 @@ Items marked *verify* need the live game and can only be checked by the user.
 - [ ] In `tools/replay.py` the item name of the catch at ~36.5s comes out "name unreadable". This happened before
   the package split too. The static-frame test (`tools/testvis.py prompt`) reads it fine, so it's probably
   timing: the prompt fades or moves while it's read. Worth a look.
+- [x] 2026-12-07 High fail rate: the live logs showed M2 held the whole time while the needle slid left until
+  the line snapped (8 of 8 fish), so the buttons were reversed. The engine now checks the direction while
+  reeling and swaps the buttons itself; the window saves it as `swap_buttons`.
 - [x] 2026-12-07 Updated the macro for the Dec 2026 fishing minigame (dial, bite "!", Claim prompt).
 - [x] 2026-12-07 Split the single 3300-line `fishingmacro.py` into the `fishing/` package. Added `tools/`,
   this file and the project skills.
@@ -61,7 +65,10 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
   - The ring ends at about ±130°, and the line snaps when the needle reaches about 126°.
   - The needle is the white pixels (min > 215) in 0.85–1.16R.
   - Progress is 24 yellow dots at r≈86 (0.50–0.66R) that fill clockwise while the needle is in the green.
-- **Controls:** M1 pulls the needle left (CCW) and M2 pulls it right (CW). The fish mostly drags it right.
+- **Controls:** in the user's live game M2 pulls the needle left (CCW) at about 90°/s, so `swap_buttons` is on
+  (the video had suggested the opposite). The engine re-checks this every reel: if the needle moves >12° the
+  wrong way within 0.3 s while one pull is held, it flips `swap_buttons` (at most twice per fish).
+  At the start of a reel the needle sits still for about 0.9 s.
   - A/D key caps light up at center ±256px x, y -2. Tap the lit key.
   - The mouse icon under the dial shows the player's input.
 - **Claim prompt:** "T  <Item>, 2.07 kg / Claim" at the rod tip. Its position and size move with the camera.

@@ -362,6 +362,10 @@ class App(InventoryTab, DetectionTab, SettingsTab):
 
         # ---- macro status
         e = self.engine
+        if e and e.swap_learned is not None and bool(self.cfg.get("swap_buttons")) != e.swap_learned:
+            self.cfg["swap_buttons"] = e.swap_learned          # the macro found the buttons work the other way
+            self.vars["swap_buttons"].set(e.swap_learned)
+            self.save()
         if e and e.is_alive():
             el = int(time.time() - e.t0) if e.state and not e.state.startswith("Starting") else 0
             pct = (f" | {'game' if e.real_pct is not None else 'est'} {e.est_pct:.0f}%") if e.est_pct is not None else ""

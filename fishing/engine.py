@@ -52,6 +52,7 @@ class Engine(threading.Thread):
         self.last_debug = None
         self.relocated = 0
         self.reloc_note = ""
+        self.swap_learned = None       # set when the macro finds the mouse buttons work the other way round
 
     # session counters live in the inventory so they keep counting across F6 stop/start
     @property
@@ -616,6 +617,9 @@ class Engine(threading.Thread):
         seen_frames = 0
         last_reloc = 0.0
         duty, direction = 0.0, 0
+        pulls = deque()                # (time, needle, pull held: -1 to the left, +1 to the right, 0 none)
+        wrong_since = None             # when the needle started moving against a held button
+        flips, judge_after = 0, start + 0.3
 
         self.check_scale(sct)
         self.false_start = False
@@ -674,6 +678,30 @@ class Engine(threading.Thread):
                 hist.append((frame_t, e))
             while hist and hist[0][0] < now - 0.6:
                 hist.popleft()
+
+            # --- button direction check: if one button is held and the needle keeps moving the other way
+            # for a while, the buttons are swapped in this game - swap them (and remember it)
+            if fresh:
+                held = direction if (self.mouse_down or self.right_down) else 0
+                pulls.append((frame_t, needle, held))
+                while pulls and pulls[0][0] < frame_t - 0.3:
+                    pulls.popleft()
+                t0p, n0, _ = pulls[0]
+                steady = held != 0 and frame_t - t0p >= 0.25 and all(p[2] == held for p in pulls)
+                moved = (needle - n0) * held                # + = moved the way we pull, - = the wrong way
+                if steady and moved < -12 and now >= judge_after and flips < 2:
+                    wrong_since = wrong_since or frame_t
+                    if frame_t - wrong_since >= 0.15:
+                        flips += 1
+                        self.s["swap_buttons"] = not self.s.get("swap_buttons")
+                        self.swap_learned = self.s["swap_buttons"]
+                        self.warning = ("The mouse buttons work the other way in your game - swapped them "
+                                        "(Settings: 'Swap buttons' is now %s)" % ("on" if self.swap_learned else "off"))
+                        self.pull(0)
+                        pulls.clear()
+                        wrong_since, judge_after = None, frame_t + 0.6
+                else:
+                    wrong_since = None
 
             # --- A / D key prompts beside the dial: tap the lit key (several times while it stays lit)
             if s.get("tap_keys", True) and now - key_t >= key_every:
