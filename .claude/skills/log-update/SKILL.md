@@ -20,6 +20,6 @@ description: Record a change the user wants (or one just finished) in CLAUDE.md'
   - Stage the specific files, never `assets/settings.json`, `assets/debug/` or `assets/item_names.json`.
   - Run the sensitive-information scan from CLAUDE.md ("Privacy") on the staged diff first. If it finds
     anything, unstage or fix it and tell the user. The repo is public.
-  - Use a short message that says what changed for the player.
+  - Use one short line that states the point of the change. No "Co-Authored-By" or other author lines.
 - **Push** only when the user asks or agrees: tag the release commit `vX.Y.Z` and push the branch and the tag
   (`git push origin main` then `git push origin vX.Y.Z`).

@@ -108,6 +108,8 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
 - GitHub: `origin` = https://github.com/MayaLee393/fishing_ps2 (public), branch `main`. The GitHub CLI is logged in;
   call it as `& "C:\Program Files\GitHub CLI\gh.exe"` if `gh` isn't on PATH. Push only when the user asks or agrees.
 - Write files with LF line endings (`core.autocrlf=true` converts them).
+- **Commit messages:** one short line that states the point of the change. No "Co-Authored-By" or other
+  author/sign-off lines, and no long body unless the user asks (decided 2026-12-07).
 - **Versions:** MAJOR.MINOR.PATCH in `fishing/__init__.py` (`VERSION`, shown in the window title). MAJOR = the
   game's fishing UI changed and the macro was reworked (v1 = bar minigame, v2 = Dec 2026 dial), MINOR = new feature
   or setting, PATCH = fix or tuning (docs-only or dev-tool-only changes don't bump it). Each release: bump `VERSION`, add a section to `CHANGELOG.md`, update the
