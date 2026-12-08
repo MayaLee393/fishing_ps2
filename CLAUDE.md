@@ -19,6 +19,8 @@ Items marked *verify* need the live game and can only be checked by the user.
 - [ ] In `tools/replay.py` the item name of the catch at ~36.5s comes out "name unreadable". This happened before
   the package split too. The static-frame test (`tools/testvis.py prompt`) reads it fine, so it's probably
   timing: the prompt fades or moves while it's read. Worth a look.
+- [x] 2026-12-07 The surge let-go fired on the green "Zz" resting-fish glow and dropped a fish off the left end.
+  It now needs a red glow and an up-pointing arrow.
 - [x] 2026-12-07 `build.bat` closes a running fishingmacro.exe by itself (asks for admin if needed), retries the
   locked `dist` folder, and opens the exe after a successful build.
 - [x] 2026-12-07 Play the dial as the game shows it: M1 only (hold = needle right, let go = it falls left).
@@ -73,11 +75,17 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
   go, it falls back counter-clockwise (left), about -50°/s. Right-click does nothing (the mouse icon under the
   dial only ever lights its left half). At the start of a reel the needle sits still for about 0.9 s.
   - Chevrons beside the needle show which way it's being moved (green = M1 held, red = outside the green).
-  - **Fish arrow** above the dial at (0, -312) from the centre (`ARROW_DY`): white "vv" = the fish pulls left
-    (about -40°/s net even with M1 held); red-glowing "^^" = it surges right, +100..150°/s with M1 released, for
-    about 1 s. The glow fades in about 0.4 s before the needle moves. `surge_glow` = share of pixels with
-    R - B > 10 in a 120x90 box (water is blue): 0 normally (also with "vv"), ~0.006 fading in, ~0.38 full;
-    `SURGE_MIN` = 0.004. While it shows, the engine lets go of M1 (unless the needle is already left of -90°).
+  - **Fish icon** above the dial at (0, -312) from the centre (`ARROW_DY`), 120x90 box (`arrow_box`):
+    - white "vv" (sometimes with a pale glow) = the fish pulls left, about -40°/s net even with M1 held.
+    - red-glowing "^^" = it surges right, +100..150°/s with M1 released, for about 1 s. The glow fades in about
+      0.4 s before the needle moves.
+    - a green-glowing fish with "Zz" = the fish is resting.
+    - `surge_glow` = share of red pixels (R-B > 10 and R-G > 30; the green "Zz" glow must not count): 0 normally,
+      ~0.006 fading in, ~0.38 full; `SURGE_MIN` = 0.004. `arrow_dir` reads the chevrons (white, min > 170): in a
+      "^" the middle is higher than the ends. `Engine.surge_shown` = red glow + up arrow in most of the last 3
+      looks. While it's true the engine lets go of M1 (unless the needle is already left of -90°).
+    - The first version only checked "redder than blue": the green "Zz" glow triggered it, the macro let go and
+      the needle fell off the left end (log 203711).
   - A/D key caps light up at center ±256px x, y -2. Tap the lit key.
 - **Claim prompt:** "T  <Item>, 2.07 kg / Claim" at the rod tip. Its position and size move with the camera.
   - The template comes from frame 36.0, box (1097,361) 47x18. Match scores are 0.81–1.00 when it's shown and

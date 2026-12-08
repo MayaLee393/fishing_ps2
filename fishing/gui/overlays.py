@@ -49,8 +49,11 @@ class Overlay:
         if (big, small) == getattr(self, "_shown", None):
             return                               # unchanged: skip the redraw (cheaper on slow PCs)
         self._shown = (big, small)
-        self.big.config(text=big)
-        self.small.config(text=small)
+        try:
+            self.big.config(text=big)
+            self.small.config(text=small)
+        except tk.TclError:
+            pass                                 # the box was already closed (e.g. while the program closes)
 
     def close(self):
         try:

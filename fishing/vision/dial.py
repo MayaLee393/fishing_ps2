@@ -175,12 +175,35 @@ def arrow_box(region, k=1.0):
 
 
 def surge_glow(img):
-    """img: RGB of the arrow box. Share of reddish pixels (the red glow behind the "^^" surge arrow).
-    The box is over the water, which is blue, so anything redder than blue is the glow."""
+    """img: RGB of the arrow box. Share of red pixels (the red glow behind the "^^" surge arrow).
+    The water is blue, so red = redder than blue AND than green (a resting fish "Zz" has a GREEN glow)."""
     img = img.astype(np.int16)
     if img.size == 0:
         return 0.0
-    return float(((img[:, :, 0] - img[:, :, 2]) > 10).mean())
+    r, g, b = img[:, :, 0], img[:, :, 1], img[:, :, 2]
+    return float(((r - b > 10) & (r - g > 30)).mean())
 
 
+def arrow_dir(img):
+    """img: RGB of the arrow box. +1 = the arrow points up ("^^"), -1 = down ("vv"), 0 = no arrow seen.
+    Uses the shape of the white chevrons: in a "^" the middle is higher than the two ends."""
+    img = img.astype(np.int16)
+    if img.size == 0:
+        return 0
+    white = img.min(2) > ARROW_WHITE
+    ys, xs = np.nonzero(white)
+    if xs.size < 12:
+        return 0
+    dx = xs - xs.mean()
+    spread = max(np.abs(dx).max(), 1.0)
+    mid, ends = ys[np.abs(dx) < 0.25 * spread], ys[np.abs(dx) > 0.6 * spread]
+    if mid.size < 3 or ends.size < 3:
+        return 0
+    diff = ends.mean() - mid.mean()                  # + = the middle is higher = "^"
+    if abs(diff) < 0.08 * spread:
+        return 0
+    return 1 if diff > 0 else -1
+
+
+ARROW_WHITE = 170            # chevron pixels: every channel above this (they fade in, so not too strict)
 SURGE_MIN = 0.004            # surge_glow above this = the fish is surging right (fading in: ~0.006, full: ~0.38)

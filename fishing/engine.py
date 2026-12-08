@@ -14,8 +14,8 @@ from fishing.config import DEBUG_DIR
 from fishing.debug import save_debug_image
 from fishing.inventory import Inventory
 from fishing.system import beep, foreground_title
-from fishing.vision.dial import (SURGE_MIN, analyze_dial, arrow_box, dial_center, dial_visible, find_bite,
-                                 key_boxes, key_lit, surge_glow, wrap180)
+from fishing.vision.dial import (SURGE_MIN, analyze_dial, arrow_box, arrow_dir, dial_center, dial_visible,
+                                 find_bite, key_boxes, key_lit, surge_glow, wrap180)
 from fishing.vision.locate import find_dial, locate_regions
 from fishing.vision.names import extract_name, name_similarity
 from fishing.vision.prompt import PROMPT_SCALES, find_prompt, load_collect_template, track_prompt
@@ -50,6 +50,7 @@ class Engine(threading.Thread):
         self.debug_saved = 0
         self.last_debug = None
         self.relocated = 0
+        self.surge_looks = deque(maxlen=3)   # last looks at the fish arrow (see surge_shown)
         self.reloc_note = ""
 
     # session counters live in the inventory so they keep counting across F6 stop/start
@@ -453,11 +454,16 @@ class Engine(threading.Thread):
         return out
 
     def surge_shown(self, sct):
-        """True while the red "^^" arrow above the dial shows: the fish is surging right (fast)."""
+        """True while the red-glowing "^^" arrow above the dial shows: the fish is surging right (fast).
+        Needs a red glow AND an up arrow in most of the last 3 looks (a faint arrow can be misread once)."""
         try:
-            return surge_glow(self.grab(sct, arrow_box(self.s["bar"], self.s.get("ui_scale", 1.0)), np.uint8)) > SURGE_MIN
+            img = self.grab(sct, arrow_box(self.s["bar"], self.s.get("ui_scale", 1.0)), np.uint8)
+            look = arrow_dir(img) if surge_glow(img) > SURGE_MIN else -2       # -2 = no red glow
         except Exception:
-            return False
+            look = -2
+        self.surge_looks.append(look)
+        looks = list(self.surge_looks)
+        return looks.count(1) >= 2 or (looks[-1] == 1 and -2 not in looks and -1 not in looks)
 
     def no_catch_timeout(self):
         """True (and stops the macro) when nothing was caught for 'no_catch_minutes'. A catch = an item reeled up."""
@@ -599,6 +605,7 @@ class Engine(threading.Thread):
         seen_frames = 0
         last_reloc = 0.0
         surge = False
+        self.surge_looks = deque(maxlen=3)
 
         self.check_scale(sct)
         self.false_start = False
