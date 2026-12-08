@@ -19,6 +19,11 @@ Items marked *verify* need the live game and can only be checked by the user.
 - [ ] In `tools/replay.py` the item name of the catch at ~36.5s comes out "name unreadable". This happened before
   the package split too. The static-frame test (`tools/testvis.py prompt`) reads it fine, so it's probably
   timing: the prompt fades or moves while it's read. Worth a look.
+- [x] 2026-12-07 v2.0.1: a catch was often judged "line snapped": after it, the dial freezes ~2 s and the last
+  frame misreads (zone 12-15° wide, progress 17-21%; 4 of 8 reels). The engine now ignores frames whose zone
+  width is >40% off the reel's usual width (accepted after 4 in a row) and only trusts progress after 2 frames in a
+  row. A leftover Claim prompt with an unreadable name is collected when the match is >= `SURE_PROMPT` (0.75), and
+  `wait_for_bite` scans for a prompt every 2 s (returns "prompt" -> next round collects it).
 - [x] 2026-12-07 Catches that ended at 22/24 dots (92%) were below `fail_pct` 95, so they went down the "line
   snapped?" path with one prompt look after 0.4 s. Now `CATCH_PCT` = 85 in engine.py (setting removed), and below
   it the prompt is looked for up to 1.5 s. Live check after the surge fix: 8/8 reels caught, surges peaked at +71°.
@@ -76,6 +81,7 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
   - The needle is the white pixels (min > 215) in 0.85–1.16R.
   - Progress is 24 yellow dots at r≈86 (0.50–0.66R) that fill clockwise while the needle is in the green.
   - The dial closes while the last dots fill, so the last reading of a catch is often 22 or 23 of 24 (92–96%).
+    Then the dial often freezes ~2 s and one last frame misreads (zone 12-15° wide, progress ~0.2): ignore it.
   - Between fish (~10 s): Claim prompt ~3.3 s while T is held, catch splash, ~2.5 s macro waits (prompt_gone 0.5,
     post_wait 1.0, a leftover-prompt scan ~0.36 s), cast, then ~3 s until the bite "!".
 - **Controls:** one button. Holding M1 moves the needle clockwise (right), about +110°/s with no fish; letting

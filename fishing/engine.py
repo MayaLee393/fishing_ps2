@@ -22,6 +22,7 @@ from fishing.vision.prompt import PROMPT_SCALES, find_prompt, load_collect_templ
 
 
 CATCH_PCT = 85        # dial closed with at least this much progress = caught (the last dots fill as it closes)
+SURE_PROMPT = 0.75    # 'Claim' match score that is surely the prompt (typical 0.81-1.00 when shown, <= 0.55 if not)
 
 
 class Engine(threading.Thread):
@@ -427,8 +428,11 @@ class Engine(threading.Thread):
             found = (score, box, scale)
             name = self.identify(sct, found)
             if name is None:
-                if not self.s.get("read_names", True):  # names off: a leftover prompt is simply collected
+                # names off, or a clear 'Claim' match whose name can't be read: collect it.
+                # (a weak match is ignored, so a false detection can't freeze the macro)
+                if not self.s.get("read_names", True) or score >= SURE_PROMPT:
                     self.state = "Collecting leftover item"
+                    self.last_item = "(leftover item)"
                     self.hold_t(sct, found, False)
                 return True
             if self.inv.is_skip(name):
@@ -512,11 +516,12 @@ class Engine(threading.Thread):
 
     def wait_for_bite(self, sct, end):
         """Waits for a bite: clicks when the yellow '!' shows (to hook the fish), then waits for the dial.
-        Returns 'seen', 'timeout', 'end' or 'stop'."""
+        Returns 'seen', 'prompt' (a Claim prompt is on screen), 'timeout', 'end' or 'stop'."""
         s = self.s
         self.state = "Waiting for bite"
         t_wait = time.time()
         last_scan = last_bite = 0.0
+        last_prompt = time.time()
         bite_seen = None
         clicks = 0
         while not self.stop.is_set() and time.time() - t_wait < s["bar_timeout"]:
@@ -545,6 +550,13 @@ class Engine(threading.Thread):
                         continue
                 elif bite_seen is not None and now - bite_seen > 3.0:
                     bite_seen, clicks = None, 0             # it was something else / the fish got away
+            # an item prompt left on screen (e.g. a catch that was missed): stop waiting and collect it
+            if bite_seen is None and time.time() - last_prompt > 2.0:
+                last_prompt = time.time()
+                score, box, _ = self.scan_prompt(sct)
+                if box and score >= SURE_PROMPT:
+                    self.info = "A 'Claim' prompt is on screen - collecting it first"
+                    return "prompt"
             # not at the saved position - look for the dial anywhere on screen
             if time.time() - last_scan > (1.2 if s.get("low_power") else 0.5):
                 last_scan = time.time()
@@ -609,6 +621,9 @@ class Engine(threading.Thread):
         last_reloc = 0.0
         surge = False
         self.surge_looks = deque(maxlen=3)
+        widths = []                    # green zone widths seen this reel (to spot misread frames)
+        odd, odd_run = False, 0
+        vis_streak = 0                 # new frames in a row with the dial seen
 
         self.check_scale(sct)
         self.false_start = False
@@ -633,9 +648,25 @@ class Engine(threading.Thread):
                     self.game_fps = 1.0 / max(frame_gap, 1e-3)
                 frame_t, prev_img = now, img
                 d = analyze_dial(img, s)
-            if d is None or not dial_visible(d):
+                odd = False
+                if d is not None and dial_visible(d):
+                    # a misread frame (e.g. just after the dial closed) has a green zone of a very different width
+                    width = d["zone"][1] - d["zone"][0]
+                    if len(widths) >= 5:
+                        typical = sorted(widths)[len(widths) // 2]
+                        odd = abs(width - typical) > 0.4 * typical
+                        odd_run = odd_run + 1 if odd else 0
+                        if odd_run >= 4:                # it stays that way: the zone really changed size
+                            widths.clear()
+                            odd, odd_run = False, 0
+                    if not odd:
+                        widths.append(width)
+                        del widths[:-60]
+                        vis_streak += 1
+            if d is None or not dial_visible(d) or odd:
                 # dial gone: the minigame is over (caught, or the line snapped) - or not shown yet
                 self.reel(False)
+                vis_streak = 0
                 gone_since = gone_since or now
                 if seen_frames == 0:
                     if now - start > 3.0:
@@ -656,9 +687,11 @@ class Engine(threading.Thread):
             needle = d["needle"]
             lo, hi = d["zone"]
             prog = d["progress"] or 0.0
-            self.last_progress = prog
-            self.real_pct = int(round(prog * 100))
-            self.est_pct = self.real_pct
+            if vis_streak >= 2 or self.last_progress is None:
+                # only trust the dots once the dial was seen twice in a row (a single stray frame can misread them)
+                self.last_progress = prog
+                self.real_pct = int(round(prog * 100))
+                self.est_pct = self.real_pct
             zc = (lo + hi) / 2.0
             half = max((hi - lo) / 2.0, 4.0)
             e = wrap180(needle - zc)                    # + = needle is clockwise (right) of the zone centre
@@ -941,6 +974,8 @@ class Engine(threading.Thread):
                         self.info = "That wasn't the minigame - still waiting for a bite"
                     if self.stop.is_set():
                         break
+                    if res == "prompt":
+                        continue                        # the next round collects it first (ensure_clear)
                     if res != "seen" or self.false_start:
                         if res == "timeout" or self.false_start:
                             self.inv.nobite += 1

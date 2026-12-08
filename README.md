@@ -1,4 +1,4 @@
-# Project Slayers 2 Fishing Macro — v2.0.0
+# Project Slayers 2 Fishing Macro — v2.0.1
 
 A Windows macro for the fishing minigame in the Roblox game **Project Slayers 2**. It casts, hooks the fish when the
 bite "!" shows, plays the reeling dial, and collects the catch with **T**. It also keeps an inventory of what you

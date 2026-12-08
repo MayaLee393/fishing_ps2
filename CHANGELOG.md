@@ -2,6 +2,14 @@
 
 Versions follow MAJOR.MINOR.PATCH (see "Versions" in [README.md](README.md)).
 
+## 2.0.1 — 2026-12-07
+
+- Fixed: catches were often counted as "line snapped" and not collected. After a catch the dial freezes for about
+  2 s and its last frame can be misread (about 1 in 2 catches showed this). Those frames are now ignored.
+- Fixed: a Claim prompt left on screen could be skipped when its item name couldn't be read, and the macro then
+  waited for a bite forever. A clear Claim prompt is now always collected, and the macro checks for one every
+  2 s while waiting for a bite.
+
 ## 2.0.0 — 2026-12-07
 
 For the December 2026 fishing update of Project Slayers 2 (the round reeling dial).
