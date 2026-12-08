@@ -1,0 +1,20 @@
+{
+  "_help": "Edit the numbers any time. Put this file next to fishingmacro.exe (or fishingmacro.py). catch = what each item sells for. bait = what ONE bait costs (every cast uses one bait when 'I'm using bait' is ticked in the Inventory tab). Items not listed here are added to the inventory with a price of 0.",
+  "catch": {
+    "Sea Horse": 33,
+    "Zebra Fish": 66,
+    "OuwFish": 33,
+    "OuwFwesh": 33,
+    "Coral": 33,
+    "Golden Fish": 66,
+    "Clown Fish": 66,
+    "Silk Thread": 0,
+    "Scrap Metal": 0,
+    "Refinement Ore": 0,
+    "crustadon": 0
+  },
+  "bait": {
+    "Worm": 6,
+    "Fish Head": 9
+  }
+}

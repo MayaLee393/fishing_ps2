@@ -1,0 +1,218 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+
+echo ==============================
+echo Step 1/6: Checking Python
+echo ==============================
+py --version >nul 2>&1
+if errorlevel 1 goto NO_PYTHON
+py -c "import sys;sys.exit(sys.version_info<(3,9))" >nul 2>&1
+if errorlevel 1 goto OLD_PYTHON
+for /f "delims=" %%v in ('py --version') do echo Found %%v
+py -c "import tkinter" >nul 2>&1
+if errorlevel 1 goto NO_TK
+
+echo.
+echo ==============================
+echo Step 2/6: Checking fishingmacro.py
+echo ==============================
+if not exist fishingmacro.py goto NO_SCRIPT
+py -m py_compile fishingmacro.py
+if errorlevel 1 goto BAD_SCRIPT
+echo fishingmacro.py found and has no syntax errors.
+
+echo.
+echo ==============================
+echo Step 3/6: Installing libraries
+echo ==============================
+py -m pip --version >nul 2>&1
+if errorlevel 1 goto NO_PIP
+for %%p in (mss numpy keyboard pydirectinput pillow pyinstaller) do (
+    echo Installing %%p ...
+    py -m pip install --upgrade %%p
+    if errorlevel 1 (
+        set "BADMOD=%%p"
+        goto PIP_FAIL
+    )
+)
+
+echo.
+echo ==============================
+echo Step 4/6: Verifying libraries
+echo ==============================
+for %%m in (mss numpy keyboard pydirectinput PIL PyInstaller) do (
+    py -c "import %%m" >nul 2>&1
+    if errorlevel 1 (
+        set "BADMOD=%%m"
+        goto MODULE_FAIL
+    )
+    echo OK: %%m
+)
+
+echo.
+echo ==============================
+echo Step 5/6: Cleaning old build
+echo ==============================
+taskkill /F /IM fishingmacro.exe >nul 2>&1
+if exist build rmdir /S /Q build
+if exist dist rmdir /S /Q dist
+if exist fishingmacro.spec del /Q fishingmacro.spec
+if exist dist goto LOCKED
+
+echo.
+echo ==============================
+echo Step 6/6: Building fishingmacro.exe
+echo ==============================
+set "OPTS=--onefile --windowed --clean"
+set "OPTS=%OPTS% --uac-admin --name fishingmacro"
+py -m PyInstaller %OPTS% fishingmacro.py
+if errorlevel 1 goto BUILD_FAIL
+if not exist dist\fishingmacro.exe goto BUILD_FAIL
+
+echo.
+echo ==============================
+echo BUILD SUCCESSFUL
+echo ==============================
+echo.
+echo EXE: %CD%\dist\fishingmacro.exe
+echo.
+echo Tips:
+echo  - The exe asks for administrator rights on launch. Click Yes,
+echo    otherwise the game may ignore the inputs.
+echo  - If it closes instantly, test with:  py fishingmacro.py   to see the
+echo    error message.
+echo  - If antivirus deletes the exe, add the dist folder as an exclusion.
+echo    Macro tools are often flagged wrongly.
+echo.
+pause
+exit /b 0
+
+:NO_PYTHON
+echo.
+echo [ERROR] Python was not found.
+echo.
+echo How to fix:
+echo  1. Go to https://www.python.org/downloads/ and download the latest
+echo    Python 3 for Windows.
+echo  2. Run the installer and TICK "Add python.exe to PATH" on the first
+echo    screen.
+echo  3. Leave "py launcher" ticked under Customize installation.
+echo  4. When it finishes, CLOSE this window and run this script again.
+echo.
+echo If typing "python" opens the Microsoft Store, install Python from
+echo   python.org instead,
+echo or turn off the Store aliases: Settings - Apps - Advanced app settings
+echo   - App execution aliases.
+goto FAIL
+
+:OLD_PYTHON
+echo.
+echo [ERROR] Your Python is too old. This needs Python 3.9 or newer.
+echo Your version:
+py --version
+echo.
+echo How to fix: install a newer Python from https://www.python.org/downloads/
+echo then close this window and run this script again.
+goto FAIL
+
+:NO_TK
+echo.
+echo [ERROR] Python is installed but tkinter (the GUI library) is missing.
+echo.
+echo How to fix:
+echo  1. Open "Apps - Installed apps", find Python, choose Modify.
+echo  2. Click Modify again, tick "tcl/tk and IDLE", and finish.
+echo  3. Run this script again.
+goto FAIL
+
+:NO_SCRIPT
+echo.
+echo [ERROR] fishingmacro.py was not found in this folder:
+echo   %CD%
+echo.
+echo How to fix: put this .bat file in the SAME folder as fishingmacro.py.
+echo If your script has another name, rename it to fishingmacro.py.
+goto FAIL
+
+:BAD_SCRIPT
+echo.
+echo [ERROR] fishingmacro.py has a syntax error (shown above).
+echo.
+echo How to fix: the file is probably incomplete or was edited by mistake.
+echo Re-copy the full script into fishingmacro.py, including the last line,
+echo   and try again.
+goto FAIL
+
+:NO_PIP
+echo.
+echo [ERROR] pip (Python's package installer) is missing.
+echo.
+echo How to fix: run this in a Command Prompt, then run this script again:
+echo   py -m ensurepip --upgrade
+goto FAIL
+
+:PIP_FAIL
+echo.
+echo [ERROR] Installing the library "%BADMOD%" failed. Read the red text
+echo   above. Common causes:
+echo  - If you saw "Argument expected for the -m option": a line of this
+echo    .bat file got split in two when it was
+echo    copied or saved. Download the .bat file again instead of copy-pasting
+echo      its text, and do not edit it.
+echo  - No internet connection, or a VPN/proxy/firewall is blocking pip.
+echo    Check your connection.
+echo  - Python is brand new and a library has no version for it yet.
+echo    Fix: install Python 3.12 or 3.13 from python.org and run this script
+echo      again.
+echo  - Permission problem. Right-click this .bat and choose Run as
+echo    administrator.
+echo  - Old pip. Try:  py -m pip install --upgrade pip
+goto FAIL
+
+:MODULE_FAIL
+echo.
+echo [ERROR] The library "%BADMOD%" did not install correctly.
+echo.
+echo How to fix: run this, then run the script again:
+if /I "%BADMOD%"=="PIL" (
+    echo   py -m pip install --force-reinstall pillow
+) else (
+    echo   py -m pip install --force-reinstall %BADMOD%
+)
+echo If it keeps failing, send me the full error text.
+goto FAIL
+
+:LOCKED
+echo.
+echo [ERROR] Could not delete the old "dist" folder. Something is still
+echo   using it.
+echo.
+echo How to fix:
+echo  - Close fishingmacro.exe (check Task Manager) and any Explorer window
+echo    open in "dist".
+echo  - Pause OneDrive/antivirus scanning for this folder, or move the
+echo    project to C:\fishing
+echo  - Then run this script again.
+goto FAIL
+
+:BUILD_FAIL
+echo.
+echo [ERROR] The exe build failed. Read the last lines above the error.
+echo   Common causes:
+echo  - Antivirus blocked or deleted the file. Add this folder as an
+echo    exclusion and retry.
+echo  - The project is inside OneDrive or a protected folder. Move it to
+echo    C:\fishing and retry.
+echo  - The exe is still running. Close it and retry.
+echo Send me the last 15 lines of output if you need help.
+goto FAIL
+
+:FAIL
+echo.
+echo ==============================
+echo BUILD FAILED
+echo ==============================
+echo.
+pause
+exit /b 1

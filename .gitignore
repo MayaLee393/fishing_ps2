@@ -1,0 +1,11 @@
+# build output (recreate with build.bat)
+build/
+dist/
+*.spec
+__pycache__/
+*.pyc
+
+# local / per-machine files
+assets/debug/
+assets/settings.json
+*.tmp
