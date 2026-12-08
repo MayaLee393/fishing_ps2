@@ -57,11 +57,20 @@ echo.
 echo ==============================
 echo Step 5/6: Cleaning old build
 echo ==============================
-taskkill /F /IM fishingmacro.exe >nul 2>&1
+call :STOP_MACRO
 if exist build rmdir /S /Q build
-if exist dist rmdir /S /Q dist
 if exist fishingmacro.spec del /Q fishingmacro.spec
-if exist dist goto LOCKED
+set "TRIES=0"
+:CLEAN_DIST
+if exist dist rmdir /S /Q dist >nul 2>&1
+if not exist dist goto CLEAN_OK
+set /a TRIES+=1
+if %TRIES% GEQ 10 goto LOCKED
+if %TRIES%==1 echo The old "dist" folder is still in use. Retrying for a few seconds...
+ping -n 2 127.0.0.1 >nul
+goto CLEAN_DIST
+:CLEAN_OK
+echo Old build removed.
 
 echo.
 echo ==============================
@@ -79,6 +88,9 @@ echo BUILD SUCCESSFUL
 echo ==============================
 echo.
 echo EXE: %CD%\dist\fishingmacro.exe
+echo.
+echo Opening fishingmacro.exe... (click Yes when Windows asks for administrator rights)
+start "" "%CD%\dist\fishingmacro.exe"
 echo.
 echo Tips:
 echo  - The exe asks for administrator rights on launch. Click Yes,
@@ -186,14 +198,45 @@ if /I "%BADMOD%"=="PIL" (
 echo If it keeps failing, send me the full error text.
 goto FAIL
 
+:STOP_MACRO
+rem Closes fishingmacro.exe if it is running, so the old exe in "dist" can be deleted.
+tasklist /FI "IMAGENAME eq fishingmacro.exe" 2>nul | find /I "fishingmacro.exe" >nul
+if errorlevel 1 exit /b 0
+echo fishingmacro.exe is running. Closing it...
+rem first a normal close (it lets go of the mouse and keys), then force it
+taskkill /IM fishingmacro.exe >nul 2>&1
+ping -n 3 127.0.0.1 >nul
+taskkill /F /IM fishingmacro.exe >nul 2>&1
+for /L %%i in (1,1,3) do (
+    ping -n 2 127.0.0.1 >nul
+    tasklist /FI "IMAGENAME eq fishingmacro.exe" 2>nul | find /I "fishingmacro.exe" >nul
+    if errorlevel 1 (
+        echo Closed.
+        exit /b 0
+    )
+)
+rem It runs as administrator, so closing it needs administrator rights too.
+echo It runs as administrator, so Windows will ask for permission to close it.
+echo Click Yes.
+powershell -NoProfile -Command "try { Start-Process cmd -ArgumentList '/c taskkill /IM fishingmacro.exe & ping -n 3 127.0.0.1 >nul & taskkill /F /IM fishingmacro.exe' -Verb RunAs -WindowStyle Hidden -Wait } catch { exit 1 }" >nul 2>&1
+ping -n 2 127.0.0.1 >nul
+tasklist /FI "IMAGENAME eq fishingmacro.exe" 2>nul | find /I "fishingmacro.exe" >nul
+if errorlevel 1 (
+    echo Closed.
+) else (
+    echo Could not close fishingmacro.exe. Was "No" clicked?
+)
+exit /b 0
+
 :LOCKED
 echo.
 echo [ERROR] Could not delete the old "dist" folder. Something is still
 echo   using it.
 echo.
 echo How to fix:
-echo  - Close fishingmacro.exe (check Task Manager) and any Explorer window
-echo    open in "dist".
+echo  - If fishingmacro.exe is still open, close it (F7, or Task Manager), or
+echo    run this script again and click Yes when Windows asks.
+echo  - Close any Explorer window open in "dist".
 echo  - Pause OneDrive/antivirus scanning for this folder, or move the
 echo    project to C:\fishing
 echo  - Then run this script again.

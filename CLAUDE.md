@@ -19,6 +19,8 @@ Items marked *verify* need the live game and can only be checked by the user.
 - [ ] In `tools/replay.py` the item name of the catch at ~36.5s comes out "name unreadable". This happened before
   the package split too. The static-frame test (`tools/testvis.py prompt`) reads it fine, so it's probably
   timing: the prompt fades or moves while it's read. Worth a look.
+- [x] 2026-12-07 `build.bat` closes a running fishingmacro.exe by itself (asks for admin if needed), retries the
+  locked `dist` folder, and opens the exe after a successful build.
 - [x] 2026-12-07 Play the dial as the game shows it: M1 only (hold = needle right, let go = it falls left).
   Removed right-click, swap buttons and the self-learning direction check: right-click does nothing, the swap
   only "worked" because it meant releasing M1, and the check made wrong swaps on strong fish (snaps to the right).
@@ -31,8 +33,9 @@ Items marked *verify* need the live game and can only be checked by the user.
 
 - `py fishingmacro.py`: the GUI. Hotkeys: F6 start/stop, F7 quit, F8 debug screenshot, F9 regions view,
   F10 reel now.
-- `build.bat`: builds `dist\fishingmacro.exe` with PyInstaller. It's interactive (`pause`), so the user runs it
-  themselves, or run `py -m PyInstaller --onefile --windowed --clean --uac-admin --name fishingmacro fishingmacro.py`.
+- `build.bat`: builds `dist\fishingmacro.exe` with PyInstaller. It first closes a running fishingmacro.exe (a normal
+  close, then forced; because the exe runs as admin it may need a UAC Yes), retries deleting `dist` for ~10 s, and
+  opens the new exe when done. It's interactive (`pause`), so the user runs it themselves, or run `py -m PyInstaller --onefile --windowed --clean --uac-admin --name fishingmacro fishingmacro.py`.
 - The libraries are mss, numpy, keyboard, pydirectinput, pillow. The tools also need opencv, installed into the
   gitignored `tools/.pylib`: `py -m pip install --target tools\.pylib -r tools\requirements.txt`.
 
