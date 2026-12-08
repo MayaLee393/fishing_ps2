@@ -3,18 +3,19 @@ Project Slayers 2: Fishing Macro (GUI) - tuned from gameplay video (1920x1020 ca
 Windows only.   pip install mss numpy keyboard pydirectinput pillow
 Hotkeys: F6 = start/stop, F7 = quit, F8 = save a debug screenshot, F9 = show/hide the regions view,
          F10 = reel now (reel-only mode)
-Any screen size: Auto-locate measures the Exit button and scales every region (setting "ui_scale").
+Any screen size: Auto-locate finds the reeling dial and scales every region (setting "ui_scale").
 
-Measured from the video:
-  * Zone: translucent rounded box ~40px tall. Outline goes green (in) <-> yellow (out).
-  * Hook: white/grey rounded square ~23px tall (pale green while inside the zone).
-  * Percentage: starts ~40%, +~10%/s while hook is in the zone, -~14%/s while out.
-  * A red "Exit" button sits bottom-center for the whole minigame -> used to detect
-    minigame start / end.
-  * After the minigame a "T - Collect" prompt appears at the end of the fishing rod. Its position and size change
-    with the camera, so the macro searches a big area for the word "Collect" at several sizes, holds T, and
-    releases it once the prompt is gone. If the prompt can't be recognised it holds T blindly for a few seconds
-    (setting "Blind T hold") instead of getting stuck.
+Measured from the video (Dec 2026 fishing update):
+  * Bite: a yellow round "!" (with a small mouse icon) pops up above the player -> left-click to hook the fish.
+  * Reeling: a round dial. A green arc of ticks at the top is the safe zone; a white needle moves along the ring.
+    Hold left-click to pull the needle left (counter-clockwise), right-click to pull it right (clockwise).
+    The fish mostly drags the needle to the right; at the right end of the ring the line snaps.
+  * Progress: 24 yellow dots on an inner ring fill clockwise while the needle stays in the green. All dots = caught.
+  * Key prompts: an A or D key cap lights up beside the dial -> tap that key right away.
+  * After a catch a "T  Player's Fish, 2.07 kg / Claim" prompt appears at the end of the fishing rod. Its position
+    and size change with the camera, so the macro searches a big area for the word "Claim" at several sizes, holds
+    T, and releases it once the prompt is gone. If the prompt can't be recognised it holds T blindly for a few
+    seconds (setting "Blind T hold") instead of getting stuck. The weight is cut off before the name is matched.
 """
 import base64
 import ctypes
@@ -84,13 +85,13 @@ ASSETS_DIR = find_assets_dir()
 CONFIG_PATH = os.path.join(ASSETS_DIR, "settings.json")                 # your settings
 INVENTORY_PATH = os.path.join(ASSETS_DIR, "item_names.json")            # item list, Don't-collect ticks, name pictures
 PRICES_PATH = os.path.join(ASSETS_DIR, "fishing_prices.json")           # catch prices + bait cost (you edit this)
-TEMPLATE_PATH = os.path.join(ASSETS_DIR, "collect_template.png")        # optional own 'Collect' picture
+TEMPLATE_PATH = os.path.join(ASSETS_DIR, "claim_template.png")          # optional own 'Claim' picture
 
 
 def migrate_old_files():
     """Moves files from older versions (next to the program) into the assets folder."""
     for old, new in (("fishing_config_v2.json", CONFIG_PATH), ("fishing_inventory.json", INVENTORY_PATH),
-                     ("fishing_prices.json", PRICES_PATH), ("collect_template_v3.png", TEMPLATE_PATH)):
+                     ("fishing_prices.json", PRICES_PATH)):
         src = os.path.join(APP_DIR, old)
         if os.path.exists(src) and not os.path.exists(new):
             try:
@@ -154,27 +155,33 @@ def load_prices():
     return out
 DEBUG_DIR = os.path.join(ASSETS_DIR, "debug")
 
-# Built-in template: the word "Collect" as a "whiteness" image (min of R, G, B), cut from a day-time recording.
+# Built-in template: the word "Claim" (small grey line under the item name on the T prompt) as a "whiteness" image
+# (min of R, G, B), cut from a recording. (Before the Dec 2026 update this word was "Collect".)
 # Matching is done at several sizes, so it works whatever the camera distance / scene. Optional: use the
-# "Capture 'Collect' text" button to replace it with a crop from your own screen.
-COLLECT_TEMPLATE_B64 = "iVBORw0KGgoAAAANSUhEUgAAADgAAAAQCAAAAABmEuOZAAAC+0lEQVR4nAXB+1NUdRQA8HPO99x7d/cu++JhLLjx0M1ExGqoECWtmXTGqf/VfihnmpopJWwGkUQeQki8t0XZXRb27n18z/HzwWIHEJFijIVH1Rq1Yq0VFAIVRVYDKQB2CNQqsjWCZBSUyzsClKv0mbPto9AhVRGLrNO5F63rI0eLrOQgAmkC5GEMDvRfOThJADhX2cWP7kwMcGvn5+3+tKpVY5FuXN5sjM9tLSmRNUioiCCkRqVw/2kdSIhylH30oLSxcDzRp6cpVGL0AEoDBLlLvQZQHWJ22DCROGAgM+STKjDw0Njd819WgmJlVzvReDY5OwjUgAURUEQpDRa0WY8o8QeKeP7fzRmqZvZWLIv2zmUW5lvQrrVtaXYmnzRez5+icUHVImHhu2tF+//zFSp8fbVPT3+dqkJ1bGnNMofpyfarpmISJdl738BafHU2+B1VFRFF3KkvT5edT2Y35eY0bnaLwVLqi9XVmgJzhL2tZkJoDWYf+Y//Mbe/vzffjQSBHceWvsVnb9i9MVKfSf22HBePtPLZ7mKoxIaM9XJgwVinUNlb3Cmszwz1RCQiKupkyvb2BIzmBsLy3kYrCUCVxCABixOf+ON/d8V66lMQRM0wcT0iZEpEbNozk1atGNeTixhjEgsErAkrydZX16ur1h2+OA+8wcOu73fPRcUqqmoQXDyrA7g7XuiXGjZlQYDBknLM+OLj6g8974fvvpxfvXY/ken0WkeSdJaFs9na6yt+IypKM711+Y4bl9/W22Fl7PS9ZSE5fjp7a/zMpNc7T7KTw3Fx66+Amu7cv7Wg/+HjP0ufjyTO0dvwuT82ELm23tgvP9x+Atxxya7XRgeTd+srnVd6qx82X+7HuOBFsFy+5EYbP33ay8dvArsWVYuyf6hHf0xykABO9XgxtNx89O7wTL1s3qN2IwpL+RIfQr9vd00ul6HwPDDs5BwMWxbdPMcnij/ucQG67QvoHhCim8IoUejm0XgaoSFNWXbVCKtFQkVCQQCD+gEgL5+3AxYPwgAAAABJRU5ErkJggg=="
+# "Capture 'Claim' text" button to replace it with a crop from your own screen.
+COLLECT_TEMPLATE_B64 = "iVBORw0KGgoAAAANSUhEUgAAAC8AAAASCAAAAADuqNgDAAAC0klEQVR42i3BXW8UVRgA4Pd9z5kzM/sx3W1lS0FbahGwSTUmJhIiiY1o4oUmhgsv/AvEv+O1V/wAlRA0gQuMxgTFtkmFIhAqa7bsdmd3ZnfOnI/3cIHPg+e0DlUdR4y4OJLBzWNrCZtFiwuMnWsEWaR1VCswkKJF0dWstMaSbd1x2+de5JYEBBLzcGlzWCW1hQCUAEeBkTxLDVFFq6fX5eDf5+GD7A9kxNQxcvPL5f7EZTNJ3nvvIoVQh1j6ZFZsfXKq50v9bR8FJ1TXJgmcmd8WRunUsVZErJwBksBSUl1vfL716Ga9fCE20w7WxJDJwrZHv0eDduwjLRVPkw6UFqUzkibJ5a2nPxz12yd3gLsxdt/sLtX9++XSlezHfvShGmZpfpBuqv5+TmSk5IU1e//JcVX+h62Glife/6jXNLm751bfuPu4dSnLeyfHe+3lxUfVbhBS5pFcdbvPAQAwIkRXPv5penH74z9TS1aK9to/N3rXetdvnf/qwV5sQabeZccOAIRfauQ9dDsHWmyMLiQuVhhgMt7ZOz2Y3evLuq0MS2k0RzJLIKaJJ7lg7OLZT5deaxnyrB06RQNb62pc5S6LLaGcGjHore9zw3TMlMYIX2/NbtIXHZFIL1sglV9MGRtOBDYoDSWt1g69+1Y8zdeaRSJU/M7Rdz8/sKTngbw22tpy5rzRnrwDZJkYfWdt4+qNaOWz298Xp143KyOzebaXBh2arFMVZc+6TeK5SpNGZVEabc2ty91rtjh+Wjx77+Iv17e/Gfcr3eRZKZLmfBgrVRaq4YZFZGolvZTqzuGZleZ4/wn9Ktj/xTw53F8v5d/lkRYPD0c83y0qNdx9OLMe8e0DoWqOGt55AAECEAAAOAAEAAAIAQCBCTkEAHHlxIupxFBSgtoEVbtXwv/BBwceAgVECIDCrp73ee3brnRJyjOFrxAiEhJIJCQitBCYOfiX0u+gZF9//QgAAAAASUVORK5CYII="
 
 
 DEFAULTS = {
     # regions are [left, top, width, height] in screen pixels (from a 1920x1020 capture;
     # use the Select buttons to match your own screen)
-    "bar": [1400, 258, 80, 444],
-    "exit_btn": [920, 975, 80, 25],
-    "prompt_area": [250, 80, 1450, 800],   # big search box: the T prompt follows the end of the fishing rod
+    "settings_version": 2,      # 2 = the round dial minigame (Dec 2026 update)
+    "bar": [1330, 379, 344, 344],          # the reeling DIAL: a square centred on it (name kept for old settings)
+    "exit_btn": [1658, 752, 30, 30],       # (no longer used: the old red Exit button is gone)
+    "prompt_area": [250, 80, 1450, 800],   # big search box: the T prompt / bite '!' follow the fishing rod
     "ui_scale": 1.0,            # size of the game's UI compared with my 1920x1020 recording (set by Auto-locate)
-    "zone_gb": 45,              # zone outline: green minus blue must exceed this
-    "hook_min": 120,            # hook pixels: every channel brighter than this
+    "zone_gb": 90,              # green zone ticks: green minus blue must exceed this
+    "hook_min": 215,            # needle pixels: every channel brighter than this
     "mode": "pulse",            # pulse = rapid clicks whose length scales with error (recommended)
-    "pulse_period": 0.10,       # seconds per click cycle in pulse mode
-    "kp": 0.015,                # pulse: extra click duty per pixel of error
-    "hover": 0.40,              # pulse: click duty that roughly holds the hook still
-    "lead": 0.16,               # seconds of look-ahead for the hook
-    "deadband": 4,              # px
+    "pulse_period": 0.08,       # seconds per click cycle in pulse mode
+    "kp": 0.04,                 # pulse: extra click duty per degree the needle is off the zone centre
+    "hover": 0.15,              # pulse: left-click duty that holds the needle still (the fish pulls right)
+    "lead": 0.12,               # seconds of look-ahead for the needle
+    "deadband": 3,              # degrees
+    "use_m2": True,             # use right-click to pull the needle right (False = left-click only)
+    "swap_buttons": False,      # True if in your game left-click pulls RIGHT (swaps the two buttons)
+    "tap_keys": True,           # tap A / D when the game shows that key beside the dial
+    "click_bite": True,         # click when the yellow '!' bite icon appears
     "tap_interval": 0.06,
     "cast_wait": 0.6,           # short pause after the cast click before watching for a bite
     "bar_timeout": 90.0,         # no bite after this long -> recast
@@ -206,11 +213,26 @@ DEFAULTS = {
     "error_level": 4,
     "safe_floor": 30,           # never let the ESTIMATED percentage drop below this (%)
     "max_miss_run": 0.7,        # never stay outside the zone longer than this (s)
-    "fail_pct": 15,             # minigame ended with the percentage at or below this and no item = FAIL
-    "start_pct": 40,            # assumed starting percentage
-    "fill_rate": 10.0,          # %/s while in zone (measured)
-    "drain_rate": 14.0,         # %/s while out of zone (measured)
+    "fail_pct": 95,             # dial closed with the progress dots below this % and no item = FAIL (line snapped)
+    "start_pct": 0,             # (old bar minigame, unused)
+    "fill_rate": 10.0,          # (old bar minigame, unused)
+    "drain_rate": 14.0,         # (old bar minigame, unused)
 }
+# settings that belonged to the old bar minigame: reset to the new defaults when an older settings.json is loaded
+V2_RESET = ("bar", "exit_btn", "ui_scale", "zone_gb", "hook_min", "pulse_period", "kp", "hover", "lead", "deadband",
+            "fail_pct", "start_pct", "safe_floor", "max_miss_run", "calibrated", "sel_bar", "sel_exit_btn")
+
+
+def migrate_settings(cfg):
+    """Older settings.json (vertical bar minigame) -> reset the reeling/detection values to the dial defaults."""
+    if int(cfg.get("settings_version", 1) or 1) < 2:
+        for k in V2_RESET:
+            if k in DEFAULTS:
+                cfg[k] = json.loads(json.dumps(DEFAULTS[k]))
+            else:
+                cfg.pop(k, None)
+        cfg["settings_version"] = 2
+    return cfg
 
 
 # ============================ VISION ==================================
@@ -220,59 +242,159 @@ def runs_of(idx):
     return [r for r in np.split(idx, np.where(np.diff(idx) > 2)[0] + 1) if r.size]
 
 
-def analyze_bar(img, s):
-    """img: HxWx3 int16 RGB of the bar region. Returns (zone_top, zone_bot, hook_center) in region px."""
-    h, w, _ = img.shape
+# ---- the reeling dial (measured from a 1920x1020 recording, UI scale 1) ----
+# A round dial with a ring of ticks. A GREEN arc of ticks near the top is the safe zone; a white NEEDLE moves along
+# the ring (the fish pulls it). Holding left-click pulls the needle counter-clockwise (left), right-click clockwise
+# (right). Yellow dots on an inner ring fill up clockwise while the needle stays in the green: all dots = caught.
+# Needle at the end of the ring = "The line snapped". Sometimes an A or D key cap lights up beside the dial: tap it.
+REF_DIAL = (1502, 551)       # dial centre in the reference recording
+REF_R = 147.0                # radius of the ring of ticks (middle of the ticks)
+DIAL_HALF = 172              # the "bar" setting = a square of 2*DIAL_HALF around the dial centre
+KEY_DX, KEY_DY = 256, -2     # A key cap left of the centre, D key cap right of it
+_GEOM = {}
+
+
+def dial_region(cx, cy, k=1.0):
+    half = DIAL_HALF * float(k or 1.0)
+    return [int(round(cx - half)), int(round(cy - half)), int(round(2 * half)), int(round(2 * half))]
+
+
+def dial_center(region):
+    l, t, w, h = region
+    return l + w / 2.0, t + h / 2.0
+
+
+def _geom(h, w):
+    """Angle (deg, 0 = top, + = clockwise) and radius of every pixel around the centre of an h x w image."""
+    key = (h, w)
+    if key not in _GEOM:
+        yy, xx = np.mgrid[0:h, 0:w]
+        dx, dy = xx - (w - 1) / 2.0, yy - (h - 1) / 2.0
+        if len(_GEOM) > 8:
+            _GEOM.clear()
+        _GEOM[key] = (np.degrees(np.arctan2(dx, -dy)), np.hypot(dx, dy))
+    return _GEOM[key]
+
+
+def wrap180(a):
+    return (a + 180.0) % 360.0 - 180.0
+
+
+def _arc_runs(angles, gap):
+    """Groups of angles (deg) where neighbours are at most `gap` apart (handles the wrap at +-180)."""
+    if angles.size == 0:
+        return []
+    a = np.sort(np.unique(np.round(angles).astype(int)))
+    cuts = np.where(np.diff(a) > gap)[0] + 1
+    runs = [(int(r[0]), int(r[-1])) for r in np.split(a, cuts)]
+    if len(runs) > 1 and runs[0][0] - (runs[-1][1] - 360) <= gap:      # joined across +-180
+        runs[0] = (runs[-1][0] - 360, runs[0][1])
+        runs.pop()
+    return runs
+
+
+def analyze_dial(img, s):
+    """img: HxWx3 int16 RGB of the dial region (square centred on the dial).
+    Returns dict(needle=deg or None, zone=(lo, hi) deg or None, progress=0..1 or None, red=bool)."""
+    h, w = img.shape[:2]
+    k = float(s.get("ui_scale", 1.0) or 1.0)
+    R = REF_R * k
+    ang, rad = _geom(h, w)
     r, g, b = img[..., 0], img[..., 1], img[..., 2]
-    k = float(s.get("ui_scale", 1.0) or 1.0)       # UI size vs. the 1920x1020 reference
-
-    # zone: saturated yellow/green outline + fill. Two stages:
-    #  1) strict colour (r > 70 rejects green lily pads / grass behind the bar, which have almost no red)
-    #  2) fallback for faint/hazy zones: a wide band (>= 55% of the bar width) of green-tinted pixels
-    zlo, zhi = int(24 * k), int(round(60 * k))
-
-    def _pick(rows, ideal, cnt=None):
-        # prefer a band with a full-width outline edge at its top and bottom (the zone box), then the usual height
-        ideal *= k
-        best, bkey = None, None
-        for run in runs_of(rows):
-            n = run.size
-            if not zlo <= n <= zhi:
-                continue
-            edges = 0
-            if cnt is not None:
-                a0, a1 = int(run.min()), int(run.max())
-                edges = int(cnt[a0:a0 + 4].max() >= 0.45 * w) + int(cnt[max(a1 - 3, 0):a1 + 1].max() >= 0.45 * w)
-            key = (-edges, abs(n - ideal))
-            if bkey is None or key < bkey:
-                best, bkey = run, key
-        return best
-
-    m = (g > 90) & (g - b > s["zone_gb"]) & (r > 70)
-    cnt = m.sum(1)
-    best = _pick(np.where(cnt >= 2)[0], 36, cnt)
-    if best is None:
-        m2 = (g > 70) & (g - b > 12) & (r > 40) & (g >= r - 10)
-        best = _pick(np.where(m2.sum(1) >= 0.55 * w)[0], 38)
-    zone = (int(best.min()), int(best.max())) if best is not None else None
-
-    # hook: bright, low-saturation square in the middle of the track
+    ring = (rad > 0.85 * R) & (rad < 1.16 * R)
     mn = np.minimum(np.minimum(r, g), b)
-    mx = np.maximum(np.maximum(r, g), b)
-    hm = (mn > s["hook_min"]) & (mx - mn < 90)
-    x0, x1 = int(w * 0.30), int(w * 0.70)
-    hc = hm[:, x0:x1].sum(1)
-    need = max(6, int((x1 - x0) * 0.25))
-    hrows = np.where(hc >= need)[0]
-    hook = None
-    cand = [r_ for r_ in runs_of(hrows) if int(14 * k) <= r_.size <= int(round(32 * k))]
-    if cand:
-        # the hook is a small square in the middle; bright haze/sky behind the bar also fills the outer columns
-        ow = max(1, int(w * 0.18))
-        outer = np.concatenate([hm[:, :ow], hm[:, w - ow:]], axis=1)
-        run = min(cand, key=lambda q: (outer[q.min():q.max() + 1].mean() > 0.5, abs(q.size - 22 * k)))
-        hook = float((run.min() + run.max()) / 2)
-    return zone, hook
+    out = {"needle": None, "zone": None, "progress": None, "red": False}
+
+    # needle: the white capsule on the ring
+    wm = ring & (mn > s.get("hook_min", 215))
+    n = int(wm.sum())
+    if 20 * k * k <= n <= 1100 * k * k:
+        a = np.radians(ang[wm])
+        c, si = float(np.cos(a).mean()), float(np.sin(a).mean())
+        if np.hypot(c, si) > 0.85:                              # one compact blob, not scattered bright pixels
+            out["needle"] = float(np.degrees(np.arctan2(si, c)))
+
+    # green zone: bright lime ticks (r > 50 rejects the dark-green lily pads)
+    gm = ring & (g > 150) & (g - r > 50) & (g - b > s.get("zone_gb", 90)) & (r > 50)
+    if gm.sum() > 30 * k * k:
+        runs = [q for q in _arc_runs(ang[gm], 9) if q[1] - q[0] >= 12]
+        if runs:
+            best = max(runs, key=lambda q: q[1] - q[0])
+            out["zone"] = (float(best[0]), float(best[1]))
+    out["red"] = bool((ring & (r > 190) & (g < 120) & (r - g > 90)).sum() > 40 * k * k)
+
+    # progress: yellow dots on the inner ring, 24 dots
+    im = (rad > 0.50 * R) & (rad < 0.66 * R)
+    ym = im & (r > 200) & (g > 150) & (b < 120) & (r - b > 110)
+    if ym.any():
+        sec = np.floor(((ang[ym] + 360.0 + 7.5) % 360.0) / 15.0).astype(int)
+        cnt = np.bincount(sec, minlength=24)
+        out["progress"] = float((cnt >= 3).sum()) / 24.0
+    else:
+        out["progress"] = 0.0
+    return out
+
+
+def dial_visible(d):
+    return d["zone"] is not None and d["needle"] is not None
+
+
+def key_boxes(region, k=1.0):
+    """Screen boxes of the A and D key caps beside the dial."""
+    cx, cy = dial_center(region)
+    k = float(k or 1.0)
+    half = 15 * k
+    return {key: (int(round(cx + sgn * KEY_DX * k - half)), int(round(cy + KEY_DY * k - half)),
+                  int(round(2 * half)), int(round(2 * half))) for key, sgn in (("a", -1), ("d", 1))}
+
+
+def key_lit(img):
+    """img: RGB of a key-cap box. A lit (white, filled) key cap = the game wants that key tapped now."""
+    return float((img.min(2) > 215).mean()) > 0.35
+
+
+def find_bite(img, k=1.0):
+    """The bite signal: a yellow round '!' icon (with a little mouse under it) above the player = click now.
+    img: HxWx3 RGB. Returns (x, y) of its centre or None."""
+    k = float(k or 1.0)
+    a = img.astype(np.int16)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    yel = (r > 215) & (g > 160) & (g < 240) & (b < 125) & (r - b > 110)
+    B = 4
+    H, W = yel.shape
+    h2, w2 = H // B, W // B
+    if h2 < 3 or w2 < 3:
+        return None
+    blocks = yel[:h2 * B, :w2 * B].reshape(h2, B, w2, B).mean(axis=(1, 3)) >= 0.5
+    seen = np.zeros_like(blocks)
+    for sy, sx in zip(*np.nonzero(blocks)):
+        if seen[sy, sx]:
+            continue
+        q = deque([(sy, sx)])
+        seen[sy, sx] = True
+        cells = []
+        while q:
+            y, x = q.popleft()
+            cells.append((y, x))
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    ny, nx = y + dy, x + dx
+                    if 0 <= ny < h2 and 0 <= nx < w2 and blocks[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        q.append((ny, nx))
+        ys = [c[0] for c in cells]
+        xs = [c[1] for c in cells]
+        bw, bh = (max(xs) - min(xs) + 1) * B, (max(ys) - min(ys) + 1) * B
+        if not (24 * k <= bw <= 72 * k and 24 * k <= bh <= 72 * k and 0.7 <= bw / float(bh) <= 1.4):
+            continue
+        if len(cells) < 0.45 * (bw / B) * (bh / B):
+            continue
+        x0, y0 = min(xs) * B, min(ys) * B
+        core = a[y0 + int(bh * 0.2):y0 + int(bh * 0.8), x0 + int(bw * 0.35):x0 + int(bw * 0.65)]
+        dark = (core.max(2) < 120).sum() if core.size else 0
+        if dark >= 10 * k * k:                                      # the dark '!' in the middle
+            return (x0 + bw // 2, y0 + bh // 2)
+    return None
 
 
 def fast_len(n):
@@ -443,7 +565,7 @@ def extract_name(rgb, box, scale):
     x, y, w, h = box
     H, W = rgb.shape[:2]
     x0 = int(round(x - 8 * scale))
-    x1 = int(round(x + 270 * scale))
+    x1 = int(round(x + 560 * scale))                    # "Player's Fish Name, 12.34 kg" can be long
     y0 = int(round(y - 26 * scale))
     y1 = int(round(y + 0.5 * scale))
     x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, W), min(y1, H)
@@ -468,7 +590,7 @@ def extract_name(rgb, box, scale):
     for rr in order[:4]:
         r0, r1 = int(rr.min()), int(rr.max())
         cols = np.where(thick[r0:r1 + 1].sum(0) >= 1)[0]
-        cruns = _runs(cols, max(5, int(round(8 * scale))))
+        cruns = _runs(cols, max(5, int(round(14 * scale))))     # bridge the spaces between words
         if not cruns:
             continue
         # the name starts right at the label's left edge: take the run that starts closest to that spot
@@ -483,10 +605,32 @@ def extract_name(rgb, box, scale):
             im = Image.fromarray((crop * 255).astype(np.uint8))
             nw, nh = max(4, int(round(im.width / scale))), max(4, int(round(im.height / scale)))
             crop = np.asarray(im.resize((nw, nh), Image.LANCZOS)).astype(np.float32) / 255.0
-        crop = crop.astype(np.float32)
+        crop = drop_weight(crop.astype(np.float32))
         if text_like(crop):
             return crop
     return None
+
+
+def word_spans(crop):
+    """Column ranges of the words in a name picture (scale 1): gaps of >= 5 empty columns separate words."""
+    ink = (crop > 0.5).any(0)
+    cols = np.where(ink)[0]
+    if cols.size == 0:
+        return []
+    cuts = np.where(np.diff(cols) > 5)[0] + 1
+    return [(int(r[0]), int(r[-1])) for r in np.split(cols, cuts)]
+
+
+def drop_weight(crop):
+    """The prompt now reads "Player's Fish Name, 2.07 kg". The weight changes every catch, so cut off the last two
+    words ("2.07" and "kg") - what is left identifies the item."""
+    ws = word_spans(crop)
+    if len(ws) >= 4:
+        last = ws[-1]
+        if last[1] - last[0] <= 26:                        # "kg" is short
+            end = ws[-3][1] + 2
+            return crop[:, :min(end, crop.shape[1])].copy()
+    return crop
 
 
 def _resize01(a, k):
@@ -792,106 +936,6 @@ class Inventory:
             return t[0] if t else None
 
 
-# ===================== PERCENTAGE READER (the "NN%" above the Exit button) ==================
-# Digits are matched against pictures cut from your recordings (no OCR needed). Works at any screen size because
-# every glyph is scaled to the same height first.
-DIGIT_B64 = {
- "5": "iVBORw0KGgoAAAANSUhEUgAAABoAAAAQCAAAAAAtujB0AAAAyUlEQVR42mNgwAkYYQx5a0nGv0wMv+d9wVCjfefnz+/ff3yQgitmgTEkBb6eeMjA9BehCS7Fy/ir5h7jf4bPGFKMfP8ZTcx+X7z/H24gM0zKyondwNeC+80DDCkGebX7919yevlv/fwHXerXv90rj/+1Y7t1/jdWX7Le/r9YDMZhgosyMDAwMHxhYMbwF3fWo31fBJU1/p7+jC4llvqO4ZFEINuPY//RbZGYc/r3//8/dqXBzYO78NudL1w/3lyZse8LlihgRI8LAG8qSB61P3kfAAAAAElFTkSuQmCC",
- "2": "iVBORw0KGgoAAAANSUhEUgAAABoAAAAQCAAAAAAtujB0AAAAzklEQVR42mNgwAkYYfR/XUlVxhuPbzL/hUmxQOn/siE2JkxH9r7+gKFbcf6HC6s3/v1fLsOOrovz74WF+0XEzYPX/8fQxivEyMCQ+vGRFSu6LobPDAwMDEwM3z9jaGJiZGBgZN32fyIfpieYGBgY9X59seNjxNTGwBB68VY9IwOGFCMjo9zet9PVGBiYMcMlYPOzNbxMDEwM6C5klEk3f75LkfXv5/v/0PQYb/8PAY8Y0XWJMT1h+MvIxPD1OdNfdGewMTKxMDIwMrLAdQEAGCE8VcJXTFsAAAAASUVORK5CYII=",
- "%": "iVBORw0KGgoAAAANSUhEUgAAABoAAAAQCAAAAAAtujB0AAABOElEQVR42lWQO0iCYRRAz/38zRcRDqY9CASTDKmhEHGKBmkKWgpaIghaanBoqqkgaIskGkpoqK0pmgp0azGCtmgREcqsQBFKI/sarN886+Hee7gWAAx/wGtUAXqGiiACIADML5WVTqZF5DASqX0Lml9sN7ehWP5UkODjmvodajJS34VMzS59Rxce0ygAH6/wYnUTmkjV+NtmALyLAxx82hP58wZaROs/lauEOmyBXDk6njCCzsZzEQALQNU36pj071Z2ssnF9Vh8rFBsdQxuZi5XPAv56EDhanCutPUvEUB1ZU+ds++rSCGvzMIm8d5j3S0l9Ju3VQhAeOMgoz5woWyful3NuE6UeqgPG27fXdsla//9NqDOrpf3s9PKjAeM8fDek6Bz3qnOVPpDm58HAS1aAKW1ki/gBz5xXkxN3UOTAAAAAElFTkSuQmCC",
- "4": "iVBORw0KGgoAAAANSUhEUgAAABoAAAAQCAAAAAAtujB0AAAAxUlEQVR42mNgwAkYkTncavqMRx78xqZObsW372XsMB4TkgxbSSgTBzcnKxYp9cS3N/8z/fuPKaXV/mPG638MTP8wpJgCTW+sY2VEuIsFZg+zXhFrzUWm/z/+o+tiFMwS2HWEkZmJGSbDwAyleRPy/i1T0PUQ+fbv3i9ULwms/vn/748f/////m6MZtfPfT84GBkY3bluPXuPFhBsHGw8PNx8R//1y6K78Bcjwy8GBoY//969R5diYGD8z8DAcI/nCSMRMQEAQyc+jo/I2zkAAAAASUVORK5CYII=",
- "7": "iVBORw0KGgoAAAANSUhEUgAAABoAAAAQCAAAAAAtujB0AAAAq0lEQVR42mNgwAkYobSAO8////+ZGP++2/UDTYnsu9+/fv/+8/vnQXaYEAuU/riN+R8jo7jl1/l/0A1mYufi5OSN/LRSmBmbvczKV+4qwm1nYEKW81fb8gwhhQzkb73TRlKKrMtc5v5jJE0sCBmOKI4jP/9h1cWiz3DjHwM2KUZpmT9XfmOV+q/A8O8NA1YpNnlmhvfIUiyIYP5++ed3HFHAxMDAwMDICHc9AKgOL9MjLfffAAAAAElFTkSuQmCC",
- "1": "iVBORw0KGgoAAAANSUhEUgAAABoAAAAQCAAAAAAtujB0AAAAq0lEQVR42nVQQQ7BABCc3TYhIuFCwqGIB3hADx7kD34hnuDmG57g4FIHCQ4NJ6TdjlNpbO1pdmd2drLA3woqOI5Ht0edqDFZn/eDOkaWOzKZijS98+VFHscVKiyBbVvzyIzIvWO3s7IkEqjbwp1ZDiisHHw0oBAECL8FkqL27bVyjUCBOkoABoHAG/b6OoTM2uk1+82+IMmCz40Pnx6gFhbpSfwPRQAg1A/1BtLZOBB12H7WAAAAAElFTkSuQmCC",
- "6": "iVBORw0KGgoAAAANSUhEUgAAABoAAAAQCAAAAAAtujB0AAAAxUlEQVR42mNgwAkYEUxxFRmWN49u/MdUJJi+8+3H850ymDKiTX9fblt7/lkIE4aU3dPv/ZqiIVP5GNFlmFb8W8ODKsQCc44pwx4JHsavz75gmMf683/rpq+/73SKYBjI++v/vesXbv34GYEhxfH971ozJumNv48LwK2H0n8+/N9x5d+LHQwSDOhSf7f+8ZJn4VFifv4HJsUMU/LfWe3nD8NirvnHf2F4LPP6h39/7q7iZ0DXxcBw+Svj34cb+l7+xxMDMAAAHIlLxBtAS8gAAAAASUVORK5CYII=",
- "0": "iVBORw0KGgoAAAANSUhEUgAAABoAAAAQCAAAAAAtujB0AAAAw0lEQVR42mNgwAkY4SxuWVW2909vYlNkO/fF5yt9cpgSzEp3/h7cevfXfClmDKma/48tRDM+vPNiQpcSOP+7i4GBY93fxXDbYWq45P6fYWD4f55BE0NKhPPPcwbGfy+YJP6hSzH++/+fkZH5D5JvYFKffjELMPxjFPz7HsPAjx8Z5RgY/ikzPcLQ9fUgW4gwp47Lt90YXub0/f4vx33+98u6mGHJ3Hftz78vd0JZEaEAD+bz31jenZ2/8j+OKGBkQnI8ACklQnFscjtXAAAAAElFTkSuQmCC",
- "3": "iVBORw0KGgoAAAANSUhEUgAAABoAAAAQCAAAAAAtujB0AAAAu0lEQVR42mNgwAkY4SwFKVGGd8/vYFGi2XDy88cLUwwwpVgnfrm0YcvL/wclGNGlWMK2BPIKT/z/yZwZUx83AzNfzp+XRixw1XCpb6oKChmvdtzF4la2qX///N2mhDAPwWLREPzEIvL01k9sfuRWb3z/OQJTnIOBgZlZ5MqPBQzozhD0vXv7PaM4AxMrhpRE/fv5l7gjlL4cwDBPZv6TL///fbzXzY0RvEy8KebSDHeOLP7zByN4GTGiAgAq4DvR2D3NdwAAAABJRU5ErkJggg==",
- "9": "iVBORw0KGgoAAAANSUhEUgAAABoAAAAQCAAAAAAtujB0AAAAuklEQVR42mNgwAkY4Sw+dQHGd3c+YFHDn3bi8+cT2cKYMky5v17u3/fodyMrhhT3k79tokLF3z5pYUhp/f0rysDAfORfHcIgKP2XgUGBmVHsDYMhI7ou9uv/d4b7Tfjw7zCGFGPq3W9/vtw8+f8gXIgFSv+f89Jb4s0aD9PnWL3PxMhx+F8FpjiPAQ8Tn8evD0aYUsFnkxzTrv9ayowZlpMe/Pz74/FmGYQQTBHj4W//315Z3/ScgRgAAImMQ8eLgaahAAAAAElFTkSuQmCC",
- "8": "iVBORw0KGgoAAAANSUhEUgAAABoAAAAQCAAAAAAtujB0AAAAxklEQVR42mNgwAkY4SwOLVH2n4/u/8BUw+Kz7uHne/PtGDGlrJ59ObL1yO+bUphyNb8u6/GZ3P3rBZdigjE+///BzfLo2Y+v/2EizDDGD3M9VRatiNN9vzAtC/z+////F+4Iq+AGyrj8vPTgD5ejEKbbl/ybImY76c2/XFZ0Ka5v/5QZGDhX/N/Pim4gLwujggAT2ysGXmZ0F/72kFb8wG+dybd61190E032vfzz/++DrXIMGP56fZLl+/vrazse44wEpBAEAOq2R5nBbNIXAAAAAElFTkSuQmCC"
-}
-_DIGITS = {}
-GLYPH_H, GLYPH_W = 16, 26
-
-
-def _digit_templates():
-    if not _DIGITS:
-        for ch, b in DIGIT_B64.items():
-            _DIGITS[ch] = np.asarray(Image.open(io.BytesIO(base64.b64decode(b))).convert("L")).astype(np.float32) / 255.0
-    return _DIGITS
-
-
-def pct_region(exit_btn, k=1.0):
-    """Screen box where the percentage is printed: centred above the Exit button (k = UI scale)."""
-    l, t, w, h = exit_btn
-    k = float(k or 1.0)
-    cx = l + w / 2.0
-    return (int(cx - 60 * k), int(t - 70 * k), int(120 * k), int(58 * k))
-
-
-def _norm_glyph(g):
-    h, w = g.shape
-    nw = max(2, int(round(w * GLYPH_H / float(h))))
-    im = Image.fromarray((np.clip(g, 0, 1) * 255).astype(np.uint8)).resize((nw, GLYPH_H), Image.LANCZOS)
-    a = np.asarray(im).astype(np.float32) / 255.0
-    canvas = np.zeros((GLYPH_H, GLYPH_W), np.float32)
-    nw = min(nw, GLYPH_W)
-    x0 = (GLYPH_W - nw) // 2
-    canvas[:, x0:x0 + nw] = a[:, :nw]
-    return canvas
-
-
-def _ncc(a, b):
-    a0, b0 = a - a.mean(), b - b.mean()
-    return float((a0 * b0).sum()) / (float(np.sqrt((a0 * a0).sum() * (b0 * b0).sum())) + 1e-6)
-
-
-def read_percent(rgb, min_score=0.6):
-    """rgb = picture of the area above the Exit button. Returns the percentage (0..100) or None if unreadable."""
-    m = rgb.max(2).astype(np.float32)
-    bg, pk = np.percentile(m, 20), np.percentile(m, 99.7)
-    if pk - bg < 60:
-        return None
-    n = np.clip((m - bg) / (pk - bg), 0, 1)
-    mask = n > 0.5
-    rows = np.where(mask.sum(1) >= 2)[0]
-    rr = _runs(rows, 0)
-    if not rr:
-        return None
-    band = max(rr, key=lambda r: mask[r].sum())
-    r0, r1 = int(band.min()), int(band.max())
-    if not (7 <= r1 - r0 + 1 <= 45):
-        return None
-    cols = np.where(mask[r0:r1 + 1].sum(0) >= 1)[0]
-    glyphs = []
-    for c in _runs(cols, 0):
-        c0, c1 = int(c.min()), int(c.max())
-        if c1 - c0 + 1 >= 2:
-            glyphs.append(n[max(r0 - 1, 0):r1 + 2, max(c0 - 1, 0):c1 + 2])
-    if not 2 <= len(glyphs) <= 4:
-        return None
-    T = _digit_templates()
-    chars = []
-    for g in glyphs:
-        ng = _norm_glyph(g)
-        sc, ch = max((_ncc(ng, t), c) for c, t in T.items())
-        if sc < min_score:
-            return None
-        chars.append(ch)
-    if chars[-1] != "%" or "%" in chars[:-1]:
-        return None
-    v = int("".join(chars[:-1]))
-    return v if 0 <= v <= 100 else None
-
-
-def exit_fraction(img):
-    """Share of red 'Exit button' pixels in the exit region (0..1)."""
-    red = (img[..., 0] > 100) & (img[..., 1] < 60) & (img[..., 2] < 60)
-    return float(red.mean())
-
-
-def exit_visible(img):
-    return exit_fraction(img) > 0.2
-
-
 def beep(freq, ms):
     try:
         if winsound:
@@ -921,7 +965,7 @@ def save_debug_image(sct, cfg, tag):
         shot = np.asarray(sct.grab(mon))[:, :, :3][:, :, ::-1]
         im = Image.fromarray(np.ascontiguousarray(shot))
         dr = ImageDraw.Draw(im)
-        for key, color in (("bar", (255, 0, 255)), ("exit_btn", (255, 60, 60)), ("prompt_area", (0, 255, 255))):
+        for key, color in (("bar", (255, 0, 255)), ("prompt_area", (0, 255, 255))):
             l, t, w, h = cfg[key]
             l -= mon["left"]
             t -= mon["top"]
@@ -939,24 +983,34 @@ def save_debug_image(sct, cfg, tag):
         return None
 
 
-# ---- auto-locate: finds the Exit button, then places/verifies the other regions around it ----
-REF_EXIT = (908, 970, 104, 35)          # Exit button in my 1920x1020 reference recording
-REF_BAR = (1400, 258, 80, 444)
+# ---- auto-locate: finds the reeling dial (its green zone arc), then places the other regions around it ----
 REF_PROMPT = (250, 80, 1450, 800)
+REF_XBTN = (1658, 752, 30, 30)          # the small X (close) button below-right of the dial (only drawn, not used)
 
 
-def find_exit_button(img):
-    """img: HxWx3 RGB full screenshot. Returns (l, t, w, h) of the red Exit button or None."""
-    img = img.astype(np.int16)
-    H, W, _ = img.shape
-    y0 = int(H * 0.55)
-    sub = img[y0:]
-    red = (sub[..., 0] > 100) & (sub[..., 1] < 60) & (sub[..., 2] < 60) & (sub[..., 0] - sub[..., 1] > 70)
+def _lime(img):
+    a = img if img.dtype == np.int16 else img.astype(np.int16)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    return (g > 150) & (g - r > 50) & (g - b > 90) & (r > 50)
+
+
+def find_dial(img):
+    """img: HxWx3 RGB full screenshot. Returns (cx, cy, k) of the reeling dial (k = UI scale) or None.
+    The green zone ticks form an arc at the top of the dial; the ticks lie between radius 133k and 161k around the
+    centre, so the centre is where their distances are most alike."""
+    m = _lime(img)
     B = 6
-    h2, w2 = red.shape[0] // B, red.shape[1] // B
-    blocks = red[:h2 * B, :w2 * B].reshape(h2, B, w2, B).sum(axis=(1, 3)) >= B * B * 0.35
-    seen = np.zeros_like(blocks)
-    best = None
+    H, W = m.shape
+    h2, w2 = H // B, W // B
+    blocks = m[:h2 * B, :w2 * B].reshape(h2, B, w2, B).sum(axis=(1, 3)) >= 3
+    # join neighbouring ticks: dilate the block grid by one
+    grow = blocks.copy()
+    grow[1:] |= blocks[:-1]
+    grow[:-1] |= blocks[1:]
+    grow[:, 1:] |= blocks[:, :-1]
+    grow[:, :-1] |= blocks[:, 1:]
+    seen = np.zeros_like(grow)
+    cands = []
     for sy, sx in zip(*np.nonzero(blocks)):
         if seen[sy, sx]:
             continue
@@ -969,91 +1023,103 @@ def find_exit_button(img):
             for dy in (-1, 0, 1):
                 for dx in (-1, 0, 1):
                     ny, nx = y + dy, x + dx
-                    if 0 <= ny < h2 and 0 <= nx < w2 and blocks[ny, nx] and not seen[ny, nx]:
+                    if 0 <= ny < h2 and 0 <= nx < w2 and grow[ny, nx] and not seen[ny, nx]:
                         seen[ny, nx] = True
                         q.append((ny, nx))
         ys = [c[0] for c in cells]
         xs = [c[1] for c in cells]
-        bw = (max(xs) - min(xs) + 1) * B
-        bh = (max(ys) - min(ys) + 1) * B
-        if 36 <= bw <= 260 and 14 <= bh <= 110 and 1.6 <= bw / bh <= 5.5 and len(cells) >= 6:
-            if best is None or len(cells) > best[0]:
-                best = (len(cells), min(xs) * B, min(ys) * B + y0, bw, bh)
-    if best is None:
+        bw, bh = (max(xs) - min(xs) + 1) * B, (max(ys) - min(ys) + 1) * B
+        if 60 <= bw <= 700 and 15 <= bh <= 300 and bw > bh:          # a wide, flat arc
+            cands.append((len(cells), min(xs) * B, min(ys) * B, bw, bh))
+    cands.sort(reverse=True)
+    for _, x0, y0, bw, bh in cands[:4]:
+        res = _radial_center(m[y0:y0 + bh, x0:x0 + bw])
+        if res is None:
+            continue
+        cx, cy, rad = res
+        k = rad / REF_R
+        if 0.4 <= k <= 2.6:
+            return float(cx + x0), float(cy + y0), float(k)
+    return None
+
+
+def _radial_center(m):
+    """m: mask of the green zone ticks. Every tick is a short bar pointing at the dial centre: returns the point
+    closest to all tick lines (x, y) and the ticks' median distance from it, or None."""
+    H, W = m.shape
+    seen = np.zeros_like(m)
+    rows, rhs, pts = [], [], []
+    for sy, sx in zip(*np.nonzero(m)):
+        if seen[sy, sx]:
+            continue
+        q = deque([(sy, sx)])
+        seen[sy, sx] = True
+        px = []
+        while q:
+            y, x = q.popleft()
+            px.append((x, y))
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    ny, nx = y + dy, x + dx
+                    if 0 <= ny < H and 0 <= nx < W and m[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        q.append((ny, nx))
+        if not 12 <= len(px) <= 600:
+            continue
+        p = np.asarray(px, np.float64)
+        c = p.mean(0)
+        ev, evec = np.linalg.eigh(np.cov((p - c).T))
+        if ev[1] < 4 * max(ev[0], 0.25):             # not an elongated bar
+            continue
+        u = evec[:, 1]
+        n = np.array([-u[1], u[0]])
+        rows.append(n)
+        rhs.append(float(n @ c))
+        pts.append(p)
+    if len(rows) < 5:
         return None
-    _, l, t, w, h = best
-    pad = B
-    l0, t0 = max(l - pad, 0), max(t - pad, 0)
-    r = img[t0:t + h + pad, l0:l + w + pad]
-    m = (r[..., 0] > 100) & (r[..., 1] < 60) & (r[..., 2] < 60) & (r[..., 0] - r[..., 1] > 70)
-    ys, xs = np.nonzero(m)
-    return (int(l0 + xs.min()), int(t0 + ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1))
+    A, b = np.asarray(rows), np.asarray(rhs)
+    keep = np.ones(len(rows), bool)
+    for _ in range(3):                               # drop lines that miss (arrows, the needle's glow)
+        cen = np.linalg.lstsq(A[keep], b[keep], rcond=None)[0]
+        res = np.abs(A @ cen - b)
+        lim = max(6.0, 2.5 * float(np.median(res[keep])))
+        nk = res <= lim
+        if nk.sum() < 5 or (nk == keep).all():
+            break
+        keep = nk
+    cen = np.linalg.lstsq(A[keep], b[keep], rcond=None)[0]
+    allp = np.concatenate([pts[i] for i in np.nonzero(keep)[0]])
+    rad = float(np.median(np.hypot(allp[:, 0] - cen[0], allp[:, 1] - cen[1])))
+    if cen[1] <= allp[:, 1].max():                   # the centre must be below the arc
+        return None
+    return float(cen[0]), float(cen[1]), rad
 
 
 def locate_regions(img, s, strict=True, wide=True):
     """Returns (regions_dict, note) or (None, reason). Coordinates are relative to img.
-    Works at any screen size / UI scale: the Exit button's width gives the scale, the bar is then searched
-    near its expected spot and, if needed (strict mode), across the whole screen.
-    strict=False: if the zone cannot be verified, still place the regions from the Exit-button offset."""
-    ex = find_exit_button(img)
-    if ex is None:
-        return None, "Exit button not found on screen yet (is the minigame showing?)"
-    k = ex[2] / float(REF_EXIT[2])
-    if not 0.4 <= k <= 2.6:
-        return None, ("The red button found is %d px wide, which doesn't look like the Exit button. "
-                      "Use the manual Select buttons." % ex[2])
+    Finds the dial anywhere on screen (any screen size / UI scale) and checks that the needle is on it."""
+    fd = find_dial(img)
+    if fd is None:
+        return None, "Reeling dial not found on screen yet (is the minigame showing?)"
+    cx, cy, k = fd
+    H, W = img.shape[:2]
+    reg = dial_region(cx, cy, k)
+    l, t, w, h = reg
+    if l < 0 or t < 0 or l + w > W or t + h > H:
+        return None, "The dial is partly off-screen"
     sk = dict(s)
     sk["ui_scale"] = k
-    H, W = img.shape[:2]
-    bw, bh = max(20, int(round(REF_BAR[2] * k))), max(60, int(round(REF_BAR[3] * k)))
-    # expected bar position: the reference offset from the Exit button, scaled
-    el = ex[0] + (REF_BAR[0] - REF_EXIT[0]) * k
-    et = ex[1] + (REF_BAR[1] - REF_EXIT[1]) * k
-
-    def search(xs, ys):
-        best = None
-        for t in ys:
-            for l in xs:
-                if l < 0 or t < 0 or l + bw > W or t + bh > H:
-                    continue
-                zone, hook = analyze_bar(img[t:t + bh, l:l + bw].astype(np.int16), sk)
-                if zone is None:
-                    continue
-                score = (0 if hook is not None else 50) + (abs(l - el) + abs(t - et)) / max(k, 0.5)
-                if best is None or score < best[0]:
-                    best = (score, l, t, zone)
-        return best
-
-    st = max(3, int(6 * k))
-    near = int(36 * k)
-    best = search(range(int(el) - near, int(el) + near + 1, st), range(int(et) - near, int(et) + near + 1, st))
-    if best is None and strict and wide:
-        # the UI may not keep the same layout on this screen: look across the whole screen (takes ~1-2 s)
-        step = max(4, int(8 * k))
-        best = search(range(0, W - bw, step), range(max(0, int(et) - int(160 * k)), min(H - bh, int(et) + int(160 * k)) + 1,
-                                                    max(6, int(12 * k))))
-    if best is None and strict:
-        return None, "Found the Exit button but could not see the colored zone where the bar should be"
-    if best is None:
-        l = int(max(0, min(el, W - bw)))
-        t = int(max(0, min(et, H - bh)))
-    else:
-        _, l, t, zone = best
-        x0 = max(l - int(20 * k), 0)
-        crop = img[t + zone[0]:t + zone[1] + 1, x0:l + bw + int(20 * k)].astype(np.int16)
-        m = (crop[..., 1] > 90) & (crop[..., 1] - crop[..., 2] > s["zone_gb"]) & (crop[..., 0] > 70)
-        cols = np.nonzero(m.sum(axis=0) >= max(2, 0.4 * (zone[1] - zone[0] + 1)))[0]   # zone sides span its height
-        if cols.size and cols.max() - cols.min() >= 0.5 * bw:      # only trust a clearly visible zone box
-            l = int(round(x0 + (cols.min() + cols.max()) / 2 - bw / 2))
-        l = max(0, min(l, W - bw))
-    inner = [ex[0] + int(ex[2] * 0.15), ex[1] + int(ex[3] * 0.2), int(ex[2] * 0.7), int(ex[3] * 0.6)]
-    # prompt search box: the reference box scaled around the Exit button, clipped to the screen
-    pl = int(max(0, ex[0] + (REF_PROMPT[0] - REF_EXIT[0]) * k))
-    pt = int(max(0, ex[1] + (REF_PROMPT[1] - REF_EXIT[1]) * k))
+    d = analyze_dial(img[t:t + h, l:l + w].astype(np.int16), sk)
+    if strict and not dial_visible(d):
+        return None, "Found a green arc but no needle on it - waiting for the dial"
+    pl = int(max(0, cx + (REF_PROMPT[0] - REF_DIAL[0]) * k))
+    pt = int(max(0, cy + (REF_PROMPT[1] - REF_DIAL[1]) * k))
     prompt = [pl, pt, max(150, min(int(REF_PROMPT[2] * k), W - pl)), max(60, min(int(REF_PROMPT[3] * k), H - pt))]
-    note = "Locked on (UI scale %.2f" % k + (", bar found by a wide search)" if best is not None and
-                                             (abs(l - el) > near + 20 * k or abs(t - et) > near) else ")")
-    return {"bar": [int(l), int(t), bw, bh], "exit_btn": inner, "prompt_area": prompt, "ui_scale": round(k, 3)}, note
+    xb = [int(cx + (REF_XBTN[0] - REF_DIAL[0]) * k), int(cy + (REF_XBTN[1] - REF_DIAL[1]) * k),
+          int(REF_XBTN[2] * k), int(REF_XBTN[3] * k)]
+    note = "Locked on the dial (UI scale %.2f)" % k
+    return {"bar": reg, "exit_btn": xb, "prompt_area": prompt, "ui_scale": round(k, 3)}, note
 
 
 # ============================ ENGINE ==================================
@@ -1074,6 +1140,10 @@ class Engine(threading.Thread):
         self.est_pct = None
         self.t0 = time.time()
         self.mouse_down = False
+        self.right_down = False
+        self.last_progress = None      # 0..1 progress dots when the dial closed (1 = caught)
+        self.key_taps = 0
+        self.last_hook_click = 0.0
         self.template = load_collect_template()
         self.info = ""                 # live detail line shown in the overlay
         self.error = None
@@ -1109,18 +1179,48 @@ class Engine(threading.Thread):
 
     # --- input
     def set_mouse(self, down):
+        """Left button (also used for casting / hooking)."""
         if down and not self.mouse_down:
-            pydirectinput.mouseDown()
+            pydirectinput.mouseDown(button="left")
         elif not down and self.mouse_down:
-            pydirectinput.mouseUp()
+            pydirectinput.mouseUp(button="left")
         self.mouse_down = down
+
+    def set_right(self, down):
+        if down and not self.right_down:
+            pydirectinput.mouseDown(button="right")
+        elif not down and self.right_down:
+            pydirectinput.mouseUp(button="right")
+        self.right_down = down
+
+    def pull(self, direction):
+        """direction: -1 = pull the needle left (counter-clockwise), +1 = right (clockwise), 0 = let go."""
+        left_btn_pulls_left = not self.s.get("swap_buttons")
+        want_left = (direction < 0) if left_btn_pulls_left else (direction > 0)
+        want_right = (direction != 0) and not want_left
+        if want_right and not self.s.get("use_m2", True):
+            want_right = False
+        # release first, then press: never both buttons at once
+        if not want_left:
+            self.set_mouse(False)
+        if not want_right:
+            self.set_right(False)
+        if want_left:
+            self.set_mouse(True)
+        if want_right:
+            self.set_right(True)
 
     def release_all(self):
         self.set_mouse(False)
         try:
-            pydirectinput.keyUp("t")
+            self.set_right(False)
         except Exception:
             pass
+        for k in ("t", "a", "d"):
+            try:
+                pydirectinput.keyUp(k)
+            except Exception:
+                pass
 
     def wait(self, sec):
         return not self.stop.wait(max(0.0, sec))
@@ -1194,26 +1294,24 @@ class Engine(threading.Thread):
         return False
 
     def check_scale(self, sct):
-        """Once per session, at the first minigame: if the Exit button's size shows a different UI scale
-        than the settings (other screen size / window size), re-anchor everything to it."""
+        """Once per session, at the first minigame: if the dial's size shows a different UI scale than the settings
+        (other screen size / window size), re-anchor everything to it."""
         if getattr(self, "scale_checked", False):
             return
         self.scale_checked = True
         try:
             mon = sct.monitors[0]
             img = np.ascontiguousarray(np.asarray(sct.grab(mon))[:, :, :3][:, :, ::-1])
-            ex = find_exit_button(img)
+            fd = find_dial(img)
         except Exception:
             return
-        if ex is None:
+        if fd is None:
             return
-        k = ex[2] / float(REF_EXIT[2])
-        if abs(k - float(self.s.get("ui_scale", 1.0) or 1.0)) > 0.08 and 0.4 <= k <= 2.6:
-            self.s["ui_scale"] = round(k, 3)           # sizes used by the bar / percentage / prompt readers
-            self.relocated += 1                        # so the GUI saves the new scale after the session
-            zone, hook = analyze_bar(self.grab(sct, self.s["bar"]), self.s)
-            if zone is None and hook is None:          # the saved bar region doesn't fit this screen: re-anchor
-                self.relocate(sct)
+        cx, cy, k = fd
+        ocx, ocy = dial_center(self.s["bar"])
+        if (abs(k - float(self.s.get("ui_scale", 1.0) or 1.0)) > 0.06 or
+                abs(cx + mon["left"] - ocx) > 8 or abs(cy + mon["top"] - ocy) > 8):
+            self.relocate(sct)
 
     REGION_KEYS = ("bar", "exit_btn", "prompt_area", "ui_scale")
 
@@ -1225,13 +1323,12 @@ class Engine(threading.Thread):
             self.s[k] = list(v) if isinstance(v, list) else v
 
     def relocate(self, sct, strict=False):
-        """Search the whole screen for the Exit button and re-anchor bar/exit/prompt regions to it.
-        strict=True: only when the bar's zone is really visible next to it (used while waiting for a bite, so a
-        random red thing on screen is not taken for the Exit button)."""
+        """Search the whole screen for the reeling dial and re-anchor the dial / prompt regions to it.
+        strict=True: only when the needle is really visible on it (used while waiting for a bite)."""
         try:
             mon = sct.monitors[0]
             img = np.ascontiguousarray(np.asarray(sct.grab(mon))[:, :, :3][:, :, ::-1])
-            res, note = locate_regions(img, self.s, strict=strict, wide=False)
+            res, note = locate_regions(img, self.s, strict=strict)
         except Exception:
             return False
         if not res:
@@ -1259,7 +1356,7 @@ class Engine(threading.Thread):
         mon = sct.monitors[0]
         l = max(mon["left"], int(x - 20 * scale))
         t = max(mon["top"], int(y - 40 * scale))
-        r = min(mon["left"] + mon["width"], int(x + 300 * scale) + 20)
+        r = min(mon["left"] + mon["width"], int(x + 580 * scale) + 20)
         b = min(mon["top"] + mon["height"], int(y + h + 6))
         if r - l < 40 or b - t < 12:
             return None
@@ -1468,18 +1565,19 @@ class Engine(threading.Thread):
                     self.inv.save()
         return True
 
-    def read_pct(self, sct):
-        """The real percentage the game shows above the Exit button (None if it can't be read right now)."""
+    def read_dial(self, sct):
+        return analyze_dial(self.grab(sct, self.s["bar"]), self.s)
+
+    def lit_keys(self, sct):
+        """Which of A / D the game is asking for right now (key cap lit up beside the dial)."""
+        out = []
         try:
-            mon = sct.monitors[0]
-            l, t, w, h = pct_region(self.s["exit_btn"], self.s.get("ui_scale", 1.0))
-            r, b = min(l + w, mon["left"] + mon["width"]), min(t + h, mon["top"] + mon["height"])
-            l, t = max(l, mon["left"]), max(t, mon["top"])
-            if r - l < 40 or b - t < 12:
-                return None
-            return read_percent(self.grab(sct, (l, t, r - l, b - t), np.uint8))
+            for key, box in key_boxes(self.s["bar"], self.s.get("ui_scale", 1.0)).items():
+                if key_lit(self.grab(sct, box, np.uint8)):
+                    out.append(key)
         except Exception:
-            return None
+            pass
+        return out
 
     def no_catch_timeout(self):
         """True (and stops the macro) when nothing was caught for 'no_catch_minutes'. A catch = an item reeled up."""
@@ -1500,42 +1598,66 @@ class Engine(threading.Thread):
         return False
 
     def confirm_minigame(self, sct):
-        """A quick double-check before reeling: the Exit button AND (the percentage or the bar) must be on screen in
-        2 of 3 looks. Stops false starts when the camera has moved and something else sits in the saved regions."""
+        """A quick double-check before reeling: the dial (green zone + needle) must be seen in 2 of 3 looks."""
         hits = 0
         for i in range(3):
-            ex = exit_fraction(self.grab(sct, self.s["exit_btn"])) > 0.2
-            pct = self.read_pct(sct) is not None
-            zone, hook = analyze_bar(self.grab(sct, self.s["bar"]), self.s)
-            bar_ok = zone is not None and hook is not None
-            if self.false_start:                       # just fooled once: now insist on the game's percentage
-                ok = pct and (ex or bar_ok)
-            else:
-                ok = (pct and (ex or zone is not None or hook is not None)) or (ex and bar_ok)
-            if ok:
+            if dial_visible(self.read_dial(sct)):
                 hits += 1
                 if hits >= 2:
                     return True
             elif i >= 1 and hits == 0:
                 return False
-            time.sleep(0.05)
+            time.sleep(0.04)
         return False
 
+    def check_bite(self, sct):
+        """Looks for the yellow '!' bite icon in the prompt area. Returns its screen position or None."""
+        mon = sct.monitors[0]
+        l, t, w, h = self.s["prompt_area"]
+        r, b = min(l + w, mon["left"] + mon["width"]), min(t + h, mon["top"] + mon["height"])
+        l, t = max(l, mon["left"]), max(t, mon["top"])
+        if r - l < 60 or b - t < 60:
+            return None
+        p = find_bite(self.grab(sct, (l, t, r - l, b - t), np.uint8), self.s.get("ui_scale", 1.0))
+        return None if p is None else (p[0] + l, p[1] + t)
+
     def wait_for_bite(self, sct, end):
-        """Waits for the minigame. Returns 'seen', 'timeout', 'end' or 'stop'."""
+        """Waits for a bite: clicks when the yellow '!' shows (to hook the fish), then waits for the dial.
+        Returns 'seen', 'timeout', 'end' or 'stop'."""
         s = self.s
         self.state = "Waiting for bite"
         t_wait = time.time()
-        last_scan = 0.0
+        last_scan = last_bite = 0.0
+        bite_seen = None
+        clicks = 0
         while not self.stop.is_set() and time.time() - t_wait < s["bar_timeout"]:
-            if end and time.time() >= end:
+            now = time.time()
+            if end and now >= end:
                 return "end"
             if self.no_catch_timeout():
                 return "stop"
             if self.minigame_active(sct) and self.confirm_minigame(sct):
                 return "seen"
-            # not at the saved position - look for the Exit button + bar anywhere on screen
-            if time.time() - last_scan > (1.2 if s.get("low_power") else 0.4):
+            # the bite: a yellow '!' with a mouse under it -> click to hook the fish
+            if s.get("click_bite", True) and now - last_bite >= (0.2 if s.get("low_power") else 0.08):
+                last_bite = now
+                pos = self.check_bite(sct)
+                if pos is not None:
+                    if bite_seen is None:
+                        bite_seen = now
+                        react = random.uniform(0.12, 0.3) if s["error_level"] > 0 else 0.05
+                        self.state = "Bite! hooking"
+                        self.wait(react)
+                    if clicks < 3 and (clicks == 0 or now - self.last_hook_click > 0.8) and self.focus_ok():
+                        pydirectinput.click()
+                        self.last_hook_click = time.time()
+                        clicks += 1
+                        self.info = "Bite - clicked to hook the fish"
+                        continue
+                elif bite_seen is not None and now - bite_seen > 3.0:
+                    bite_seen, clicks = None, 0             # it was something else / the fish got away
+            # not at the saved position - look for the dial anywhere on screen
+            if time.time() - last_scan > (1.2 if s.get("low_power") else 0.5):
                 last_scan = time.time()
                 snap = self.regions_snapshot()
                 if self.relocate(sct, strict=True):
@@ -1543,18 +1665,12 @@ class Engine(threading.Thread):
                         return "seen"
                     self.restore_regions(snap)          # it was something else: keep the old regions
                     self.relocated = max(0, self.relocated - 1)
-            self.info = "Waiting %ds | scanning the whole screen for the minigame" % (time.time() - t_wait)
-            time.sleep(0.03)
+            self.info = "Waiting %ds for a bite (yellow '!')" % (time.time() - t_wait)
+            time.sleep(0.02)
         return "stop" if self.stop.is_set() else "timeout"
 
     def minigame_active(self, sct):
-        frac = exit_fraction(self.grab(sct, self.s["exit_btn"]))
-        self.last_exit_frac = frac
-        if frac > 0.2:
-            return True
-        # fallback: Exit button not recognised, but the bar's zone AND hook are visible
-        zone, hook = analyze_bar(self.grab(sct, self.s["bar"]), self.s)
-        return zone is not None and hook is not None
+        return dial_visible(self.read_dial(sct))
 
     # --- history helper: value from ~age seconds ago
     @staticmethod
@@ -1567,47 +1683,51 @@ class Engine(threading.Thread):
                 break
         return ref
 
+    def tap_key(self, key):
+        try:
+            pydirectinput.keyDown(key)
+            time.sleep(random.uniform(0.03, 0.06) if self.s["error_level"] > 0 else 0.03)
+            pydirectinput.keyUp(key)
+        except Exception:
+            pass
+
     def minigame(self, sct):
+        """Plays the reeling dial: keep the needle in the green arc (left-click pulls it left, right-click right)
+        and tap A / D when the game shows that key."""
         s = self.s
         err = float(s["error_level"])
-        hook_h, zone_h = deque(), deque()
-        start = last = time.time()
-        pct = float(s["start_pct"])
-        miss_run = 0.0
+        hist = deque()
+        start = time.time()
         offset, offset_until = 0.0, 0.0
-        lapse_until, lapse_up = 0.0, False
+        lapse_until = 0.0
         gone_since = None
-        last_tap = 0.0
-        need_up = False
         period_start, cur_period = start, s["pulse_period"]
-        fail_since, fail_saved, last_reloc = None, False, 0.0
-        mg_log = []                    # one row per loop, saved as a CSV in assets/debug (to diagnose a lost minigame)
-        real_h = deque()               # (time, real %, inside?) for the "detection disagrees with the game" check
-        warned = False
+        mg_log = []                    # one row per new frame, saved as a CSV in assets/debug
         self.real_pct = None
+        self.est_pct = None
+        self.last_progress = None
         self.warning = ""
-        stuck_t, stuck_y, stuck_n = None, 0.0, 0     # 'holding but the hook never rises' watchdog
         lp = bool(s.get("low_power"))
-        loop_period = 1.0 / (35 if lp else 60)      # checks per second (the game rarely shows more new frames)
-        exit_every, pct_every = (0.25, 0.2) if lp else (0.15, 0.1)
-        exit_t = pct_t = 0.0
-        exit_ok = True
-        prev_img, last_zh = None, (None, None)
-        frame_t, frame_gap = start, 1 / 60.0       # when the current bar picture appeared / avg time between new ones
+        loop_period = 1.0 / (35 if lp else 60)
+        key_every = 0.1 if lp else 0.05
+        key_t = 0.0
+        key_seen = {}                  # key -> time it lit up
+        key_tapped = {"a": 0.0, "d": 0.0}
+        prev_img, d = None, None
+        frame_t, frame_gap = start, 1 / 60.0
         self.game_fps = None
+        seen_frames = 0
+        last_reloc = 0.0
+        duty, direction = 0.0, 0
 
         self.check_scale(sct)
         self.false_start = False
-        ever_exit = ever_pct = False
-        bar_frames = 0
         while not self.stop.is_set():
             now = time.time()
-            dt = now - last
-            last = now
             if now - start > s["minigame_timeout"]:
                 break
             if not self.focus_ok():
-                self.set_mouse(False)
+                self.pull(0)
                 self.state = "PAUSED - click on the game window"
                 self.info = "Window in front is '%s'" % self.fg_title
                 time.sleep(0.1)
@@ -1615,20 +1735,6 @@ class Engine(threading.Thread):
             self.state = "Reeling"
             next_edge = None
 
-            # minigame over when the Exit button disappears (checked a few times per second, not every loop)
-            if gone_since is not None or fail_since is not None or now - exit_t >= exit_every:
-                exit_t = now
-                exit_ok = self.minigame_active(sct)
-            if not exit_ok:
-                gone_since = gone_since or now
-                if now - gone_since > s["bar_gone"]:
-                    break
-                time.sleep(0.02)
-                continue
-            gone_since = None
-
-            # only analyse the bar when the game drew a new frame (a lagging game repeats the same picture;
-            # treating repeats as "the hook stopped" would wreck the speed estimate)
             img = self.grab(sct, s["bar"])
             fresh = prev_img is None or img.shape != prev_img.shape or not np.array_equal(img, prev_img)
             if fresh:
@@ -1636,196 +1742,137 @@ class Engine(threading.Thread):
                     frame_gap = 0.85 * frame_gap + 0.15 * min(now - frame_t, 0.5)
                     self.game_fps = 1.0 / max(frame_gap, 1e-3)
                 frame_t, prev_img = now, img
-                last_zh = analyze_bar(img, s)
-            zone, hook = last_zh
-            if self.last_exit_frac > 0.2:
-                ever_exit = True
-            if self.real_pct is not None:
-                ever_pct = True
-            elif zone is None or hook is None:
-                if now - pct_t >= pct_every:           # (the normal reading below is skipped while the bar is lost)
-                    pct_t = now
-                    v = self.read_pct(sct)
-                    if v is not None:
-                        ever_pct = True
-                        self.real_pct = v
-            if fresh and zone is not None and hook is not None:
-                bar_frames += 1
-            if now - start > 3.0 and not ever_pct and not (ever_exit and bar_frames >= 10):
-                # no percentage for 3 s and no Exit button + bar either: whatever we saw was not the minigame
-                self.false_start = True
-                break
-            if zone is None or hook is None:
-                fail_since = fail_since or now
-                bad = now - fail_since
-                if bad > 1.2 and now - last_reloc > 1.5:
-                    last_reloc = now
-                    self.relocate(sct)           # the game may be somewhere else on screen (slow: full-screen search)
-                # the hook starts at the bottom of the track. If only the hook is missing, lift it into view; if only
-                # the zone is missing (it fades in while it already rushes upwards), start lifting right away
-                blind = ((zone is not None and hook is None and now - start < 2.0) or
-                         (hook is not None and zone is None and now - start < 1.5))
-                self.set_mouse(blind)
-                mg_log.append((round(now - start, 3), hook, None if zone is None else zone[0],
-                               None if zone is None else zone[1], self.real_pct, int(self.mouse_down), "blind"))
-                self.info = ("Hook not visible yet - holding the button to lift it" if blind else
-                             "Can't see the %s - NOT clicking (check bar region / F8)" % (
-                                 "zone and hook" if zone is None and hook is None else ("zone" if zone is None else "hook")))
-                if not fail_saved and bad > 2.0:
-                    self.debug(sct, "bar_not_detected")
-                    fail_saved = True
-                time.sleep(0.008)
+                d = analyze_dial(img, s)
+            if d is None or not dial_visible(d):
+                # dial gone: the minigame is over (caught, or the line snapped) - or not shown yet
+                self.pull(0)
+                gone_since = gone_since or now
+                if seen_frames == 0:
+                    if now - start > 3.0:
+                        self.false_start = True         # whatever we saw was not the minigame
+                        break
+                    if now - gone_since > 1.0 and now - last_reloc > 1.5:
+                        last_reloc = now
+                        self.relocate(sct)
+                elif now - gone_since > s["bar_gone"]:
+                    break
+                self.info = "Dial not visible" if seen_frames else "Waiting for the dial"
+                time.sleep(0.02)
                 continue
-            fail_since = None
-            ztop, zbot = zone
-            zc = (ztop + zbot) / 2
-            half = max((zbot - ztop) / 2, 1)
-            # the game's meter counts any overlap between hook (~23px tall) and zone
-            k_ui = float(s.get("ui_scale", 1.0) or 1.0)
-            inside = (hook + 11 * k_ui >= ztop) and (hook - 11 * k_ui <= zbot)
-
-            # estimated percentage (pessimistic model of the game's meter)
-            if inside:
-                pct = min(100.0, pct + s["fill_rate"] * dt)
-                miss_run = 0.0
-            else:
-                pct = max(0.0, pct - s["drain_rate"] * dt)
-                miss_run += dt
-            real = None
-            if now - pct_t >= pct_every:
-                pct_t = now
-                real = self.read_pct(sct)
-            if real is not None:                       # the game's own number beats the estimate
-                pct = float(real)
-                self.real_pct = real
-                real_h.append((now, real, inside))
-                while real_h and real_h[0][0] < now - 1.2:
-                    real_h.popleft()
-                if (not warned and len(real_h) >= 6 and now - real_h[0][0] > 1.0 and all(x[2] for x in real_h)
-                        and real_h[-1][1] <= real_h[0][1] - 4):
-                    warned = True                      # we think we're in the zone but the game says we are not
-                    self.warning = ("The game's % is falling although the macro sees the hook inside the zone - "
-                                    "the bar/zone detection is probably off. Press F9 to check the regions.")
-                    self.debug(sct, "pct_falls_but_inside")
-            self.est_pct = pct
-            rescue = pct < s["safe_floor"] + 10        # low: stop all human-error behaviour, track as tightly as possible
-            safe = pct >= s["safe_floor"] + 10 and miss_run == 0
-
-            # histories (time the picture appeared, value) for velocity estimates - new frames only
+            gone_since = None
             if fresh:
-                hook_h.append((frame_t, hook))
-                zone_h.append((frame_t, zc))
-            while hook_h and hook_h[0][0] < now - 0.6:
-                hook_h.popleft()
-            while zone_h and zone_h[0][0] < now - 0.6:
-                zone_h.popleft()
+                seen_frames += 1
 
-            # watchdog: the button is held, the hook is below the zone, yet it does not move -> the game is not
-            # receiving the press (window lost the mouse after a menu/chat click, press eaten by a refocus ...). Re-press.
-            if self.mouse_down and hook > zc + 10 * k_ui:
-                if stuck_t is None or abs(hook - stuck_y) > 4 * k_ui:
-                    stuck_t, stuck_y = now, hook
-                elif now - stuck_t > 0.8:
-                    try:
-                        pydirectinput.mouseUp()
-                        time.sleep(0.05)
-                        pydirectinput.mouseDown()
-                    except Exception:
-                        pass
-                    stuck_t = now
-                    stuck_n += 1
-                    if stuck_n >= 2:
-                        self.warning = ("The hook is not rising although the macro holds the mouse button - the game is not "
-                                        "receiving the click. Click once inside the game window (and close chat/menus), "
-                                        "then check that the 'Only act while...' title matches.")
-            else:
-                stuck_t = None
+            needle = d["needle"]
+            lo, hi = d["zone"]
+            prog = d["progress"] or 0.0
+            self.last_progress = prog
+            self.real_pct = int(round(prog * 100))
+            self.est_pct = self.real_pct
+            zc = (lo + hi) / 2.0
+            half = max((hi - lo) / 2.0, 4.0)
+            e = wrap180(needle - zc)                    # + = needle is clockwise (right) of the zone centre
 
-            # simulated reaction delay: act on an older observation
+            if fresh:
+                hist.append((frame_t, e))
+            while hist and hist[0][0] < now - 0.6:
+                hist.popleft()
+
+            # --- A / D key prompts beside the dial: tap the lit key (several times while it stays lit)
+            if s.get("tap_keys", True) and now - key_t >= key_every:
+                key_t = now
+                lit = self.lit_keys(sct)
+                for k in ("a", "d"):
+                    if k not in lit:
+                        key_seen.pop(k, None)
+                        continue
+                    first = key_seen.setdefault(k, now)
+                    react = random.uniform(0.08, 0.18) if err > 0 else 0.0
+                    if now - first >= react and now - key_tapped[k] >= max(0.1, s["tap_interval"] * 2):
+                        self.tap_key(k)
+                        key_tapped[k] = time.time()
+                        self.key_taps += 1
+
+            if prog >= 0.999:                           # all dots full: caught - let go and wait for the dial to close
+                self.pull(0)
+                self.info = "Caught! waiting for the dial to close"
+                time.sleep(0.03)
+                continue
+
+            # --- needle control
             react = max(0.0, random.gauss(0.03 + 0.01 * err, 0.012)) if err > 0 else 0.0
-            old = self.past(hook_h, now, react)
-            y = old[1] if old else hook
-
-            ph = self.past(hook_h, frame_t, 0.08)
-            pz = self.past(zone_h, frame_t, 0.08)
-            vh = (hook - ph[1]) / (frame_t - ph[0]) if ph and frame_t > ph[0] else 0.0   # px/s, + = moving down
-            vz = (zc - pz[1]) / (frame_t - pz[0]) if pz and frame_t > pz[0] else 0.0
-            # look further ahead when the game lags: the picture is older and the next one comes later
+            old = self.past(hist, now, react)
+            y = old[1] if old else e
+            ph = self.past(hist, frame_t, 0.08)
+            v = (e - ph[1]) / (frame_t - ph[0]) if ph and frame_t > ph[0] else 0.0       # deg/s, + = clockwise
             lead = s["lead"] + (now - frame_t) + 0.5 * max(0.0, frame_gap - 1 / 60.0)
-
-            # aim point wanders inside the zone
-            if err > 0 and now >= offset_until and not rescue:
-                offset = max(-0.55 * half, min(0.55 * half, random.gauss(0, half * 0.07 * err)))
+            danger = abs(e) > 0.75 * half
+            if err > 0 and now >= offset_until and not danger:          # aim point wanders inside the zone
+                offset = max(-0.4 * half, min(0.4 * half, random.gauss(0, half * 0.05 * err)))
                 offset_until = now + random.uniform(0.4, 1.2)
-            target = zc + vz * lead + (offset if (err > 0 and not rescue) else 0.0)
-
-            # lapses: only while the estimated percentage is comfortably high
-            if err > 0 and now >= lapse_until and safe and random.random() < (0.05 * err) * dt:
-                lapse_until = now + random.uniform(0.15, 0.25 + 0.05 * err)
-                lapse_up = random.random() < 0.5
-            if rescue or miss_run > s["max_miss_run"] * 0.6:
-                lapse_until = 0.0
+            if danger:
                 offset = 0.0
+                lapse_until = 0.0
+            if err > 0 and now >= lapse_until and not danger and random.random() < (0.03 * err) * loop_period:
+                lapse_until = now + random.uniform(0.08, 0.15 + 0.03 * err)
+            predicted = y + v * lead - offset
+            u = s["hover"] + s["kp"] * (1.5 if danger else 1.0) * predicted   # + = pull left, - = pull right
 
-            predicted = y + vh * lead
             if now < lapse_until:
-                need_up = lapse_up
-                duty = 0.85 if lapse_up else 0.05
-            else:
-                need_up = predicted > target + s["deadband"] * k_ui
-                duty = min(1.0, max(0.0, s["hover"] + s["kp"] / k_ui * (1.6 if rescue else 1.0) * (predicted - target)))
-
-            if s["mode"] == "pulse":
-                # PWM-style clicking: each cycle, press for `duty` of the period
+                want_dir, duty = 0, 0.0
+            elif s["mode"] == "pulse":
+                duty = min(1.0, abs(u))
+                want_dir = -1 if u > 0 else 1
                 if now - period_start >= cur_period:
                     period_start = now
                     cur_period = s["pulse_period"] * (random.uniform(0.85, 1.2) if err > 0 else 1.0)
                 on_time = duty * cur_period
                 off_time = cur_period - on_time
                 if on_time < 0.015:
-                    want = False
-                elif off_time < 0.015:
-                    want = True
+                    want_dir = 0
+                elif off_time >= 0.015 and (now - period_start) >= on_time:
+                    want_dir = 0
+                next_edge = period_start + (on_time if want_dir != 0 and off_time >= 0.015 else cur_period)
+            else:                                       # hold (and tap): press while outside the deadband
+                db = s["deadband"]
+                if predicted > db:
+                    want_dir = -1
+                elif predicted < -db:
+                    want_dir = 1
                 else:
-                    want = (now - period_start) < on_time
-                self.set_mouse(want)
-                # next moment the button must change (clicks stay precise even with fewer checks per second)
-                next_edge = period_start + (on_time if want and off_time >= 0.015 else cur_period)
-            elif s["mode"] == "hold":
-                self.set_mouse(need_up)
-            elif need_up and now - last_tap >= s["tap_interval"] * (random.uniform(0.9, 1.3) if err > 0 else 1):
-                pydirectinput.click()
-                last_tap = now
+                    want_dir = -1 if s["hover"] >= 0.5 else 0
+                duty = 1.0 if want_dir else 0.0
+            direction = want_dir
+            self.pull(direction)
 
             if fresh:
-                mg_log.append((round(now - start, 3), round(hook, 1), ztop, zbot, self.real_pct, int(self.mouse_down),
-                               round(duty, 2)))
+                mg_log.append((round(now - start, 3), round(needle, 1), lo, hi, round(prog, 3),
+                               int(self.mouse_down), int(self.right_down), round(duty, 2)))
             fps_txt = ""
             if self.game_fps is not None and self.game_fps < 25:
                 fps_txt = " | game lagging (~%d fps)" % self.game_fps
-            self.info = "%s | zone OK, hook OK | %s %d%%" % (
-                ("game %d%%" % self.real_pct) if self.real_pct is not None else "est %d%%" % pct,"click duty" if s["mode"] == "pulse" else "mouse",
-                                                          int(duty * 100) if s["mode"] == "pulse" else (100 if need_up else 0))
-            self.info += fps_txt
-            # pace the loop: about loop_period per check, but wake up early for the next click edge
+            side = "in zone" if lo <= needle <= hi else ("RIGHT of zone" if e > 0 else "LEFT of zone")
+            self.info = "progress %d%% | needle %+.0f° %s | %s%s" % (
+                self.real_pct, e, side,
+                "left-click" if self.mouse_down else ("right-click" if self.right_down else "no click"), fps_txt)
             wait = loop_period - (time.time() - now)
             if next_edge is not None:
                 wait = min(wait, next_edge - time.time())
             time.sleep(max(0.002, wait) + (random.uniform(0.0, 0.003) if err > 0 else 0.0))
 
-        self.set_mouse(False)
+        self.pull(0)
         self.est_pct = None
         self.save_minigame_log(mg_log)
 
     def save_minigame_log(self, rows):
-        """Writes assets/debug/minigame_*.csv: time, hook y, zone top/bottom, real %, mouse down, duty."""
+        """Writes assets/debug/minigame_*.csv: time, needle angle, zone from/to (deg), progress, left, right, duty."""
         if len(rows) < 5:
             return
         try:
             os.makedirs(DEBUG_DIR, exist_ok=True)
             path = os.path.join(DEBUG_DIR, "minigame_" + time.strftime("%Y%m%d_%H%M%S") + ".csv")
             with open(path, "w") as f:
-                f.write("t,hook,zone_top,zone_bottom,game_pct,mouse_down,duty\n")
+                f.write("t,needle_deg,zone_from,zone_to,progress,left_down,right_down,duty\n")
                 for r in rows:
                     f.write(",".join("" if v is None else str(v) for v in r) + "\n")
             old = sorted(x for x in os.listdir(DEBUG_DIR) if x.startswith("minigame_"))[:-8]
@@ -1838,7 +1885,7 @@ class Engine(threading.Thread):
         """Reel-only mode: the minigame is over. Count the result, read the item name and watch what the player does."""
         s = self.s
         lp = self.real_pct
-        low = lp is not None and lp <= s["fail_pct"]
+        low = lp is not None and lp < s["fail_pct"]
         t0 = time.time()
         found = None
         while not self.stop.is_set() and time.time() - t0 < (0.4 if low else s["prompt_timeout"]):
@@ -1853,7 +1900,7 @@ class Engine(threading.Thread):
             if low:
                 self.fails += 1
                 self.last_item = "(minigame failed)"
-                self.state, self.info = "Minigame failed", "The percentage dropped to %d%% - the fish got away" % lp
+                self.state, self.info = "Minigame failed", "The line snapped at %d%% progress - the fish got away" % lp
             else:
                 self.blind += 1                                  # finished without an item = a miss
                 self.last_item = "(no item - miss)"
@@ -1941,8 +1988,6 @@ class Engine(threading.Thread):
                 time.sleep(0.1)
                 continue
             self.state = "Reeling"
-            if self.last_exit_frac <= 0.2:
-                self.relocate(sct)
             self.minigame(sct)
             if self.stop.is_set():
                 break
@@ -2004,8 +2049,6 @@ class Engine(threading.Thread):
                         if res != "seen":
                             break
                         self.state = "Reeling"
-                        if self.last_exit_frac <= 0.2:
-                            self.relocate(sct)           # seen only via the fallback: snap the regions to the real position
                         self.minigame(sct)
                         if not self.false_start or self.stop.is_set():
                             break
@@ -2019,18 +2062,18 @@ class Engine(threading.Thread):
                             self.debug(sct, "no_minigame_detected")
                         continue
 
-                    lp = self.real_pct                 # last percentage the game showed
-                    low = lp is not None and lp <= s["fail_pct"]
-                    if low:                            # low % at the end: a fail, unless an item prompt shows up anyway
+                    lp = self.real_pct                 # progress dots (%) when the dial closed
+                    low = lp is not None and lp < s["fail_pct"]
+                    if low:                            # dots not full: the line snapped, unless an item prompt shows up anyway
                         self.state = "Checking the result"
                         self.wait(0.4)
                         sc_, box_, _ = self.scan_prompt(sct)
                         low = not (box_ and sc_ >= s["match_thresh"])
                     if low:
-                        self.fails += 1                # the percentage ran out: the fish got away, nothing to collect
-                        self.last_item = "(minigame failed)"
+                        self.fails += 1                # the line snapped: the fish got away, nothing to collect
+                        self.last_item = "(line snapped)"
                         self.state = "Minigame failed"
-                        self.info = "The percentage dropped to %d%% - the fish got away" % lp
+                        self.info = "The line snapped at %d%% progress - the fish got away" % lp
                         self.wait(self.jitter(s["post_wait"]))
                         continue
                     self.collect_fish(sct)
@@ -2199,7 +2242,7 @@ class UndoHelper:
 
 
 class RegionOverlay:
-    """F9: full-screen, see-through, click-through view of where the macro is looking (bar, Exit button, prompt
+    """F9: full-screen, see-through, click-through view of where the macro is looking (dial, A/D keys, prompt
     search area, the prompt it found + the name band) and what it sees in the bar (zone / hook)."""
 
     def __init__(self, root):
@@ -2236,38 +2279,40 @@ class RegionOverlay:
     def draw(self, s, engine=None):
         cv = self.cv
         cv.delete("all")
-        self.box(s["prompt_area"], "#00e5ff", "PROMPT SEARCH AREA (looks for 'Collect' here)", dash=(6, 4))
-        self.box(s["bar"], "#ff40ff", "BAR AREA")
-        self.box(s["exit_btn"], "#ff3030", "EXIT BUTTON")
-        shown = None
-        try:
-            with mss.mss() as sct:
-                pl, pt, pw, ph = pct_region(s["exit_btn"], s.get("ui_scale", 1.0))
-                a = np.asarray(sct.grab({"left": max(pl, 0), "top": max(pt, 0), "width": pw, "height": ph}))
-                shown = read_percent(np.ascontiguousarray(a[:, :, :3][:, :, ::-1]))
-        except Exception:
-            pass
-        self.box(pct_region(s["exit_btn"], s.get("ui_scale", 1.0)), "#ffffff", "PERCENTAGE read here: " + ("%d%%" % shown if shown is not None else "can't read"),
-                 dash=(2, 3), width=1)
-        try:                                               # what the macro sees inside the bar right now
+        self.box(s["prompt_area"], "#00e5ff", "PROMPT SEARCH AREA (looks for the bite '!' and 'Claim' here)", dash=(6, 4))
+        k = float(s.get("ui_scale", 1.0) or 1.0)
+        self.box(s["bar"], "#ff40ff", "DIAL AREA")
+        cx, cy = dial_center(s["bar"])
+        R = REF_R * k
+        cv.create_oval(cx - R, cy - R, cx + R, cy + R, outline="#ff40ff", dash=(2, 4))
+        for key, box in key_boxes(s["bar"], k).items():
+            self.box(box, "#ffffff", key.upper(), dash=(2, 3), width=1)
+        try:                                               # what the macro sees on the dial right now
             with mss.mss() as sct:
                 l, t, w, h = s["bar"]
                 a = np.asarray(sct.grab({"left": int(l), "top": int(t), "width": int(w), "height": int(h)}))
                 img = np.ascontiguousarray(a[:, :, :3][:, :, ::-1]).astype(np.int16)
-            zone, hook = analyze_bar(img, s)
-            if zone:
-                cv.create_rectangle(l, t + zone[0], l + w, t + zone[1], outline="#ffee00", width=2)
-                cv.create_text(l + w + 6, t + (zone[0] + zone[1]) / 2, text="zone", fill="#ffee00", anchor="w")
-            if hook is not None:
-                cv.create_line(l, t + hook, l + w, t + hook, fill="#40ff40", width=3)
-                cv.create_text(l + w + 6, t + hook, text="hook", fill="#40ff40", anchor="w")
+            d = analyze_dial(img, s)
+
+            def ray(deg, color, label, r0=0.7, r1=1.25):
+                rad_ = np.radians(deg)
+                sx, sy = np.sin(rad_), -np.cos(rad_)
+                cv.create_line(cx + sx * R * r0, cy + sy * R * r0, cx + sx * R * r1, cy + sy * R * r1, fill=color, width=3)
+                cv.create_text(cx + sx * R * (r1 + 0.1), cy + sy * R * (r1 + 0.1), text=label, fill=color)
+            if d["zone"]:
+                ray(d["zone"][0], "#ffee00", "zone")
+                ray(d["zone"][1], "#ffee00", "zone")
+            if d["needle"] is not None:
+                ray(d["needle"], "#40ff40", "needle", 0.5, 1.1)
+            if d["progress"]:
+                cv.create_text(cx, cy + R * 1.3, text="progress %d%%" % (d["progress"] * 100), fill="#ffee00")
         except Exception:
             pass
         lb = getattr(engine, "last_box", None) if engine else None
         if lb and time.time() - lb[5] < 4.0:
             x, y, w, h, sc = lb[:5]
-            self.box((x, y, w, h), "#80ff00", "'Collect' found (size x%.2f)" % sc, width=3)
-            self.box((x - 8 * sc, y - 26 * sc, 278 * sc, 26.5 * sc), "#ffa000", "ITEM NAME is read here", dash=(3, 3))
+            self.box((x, y, w, h), "#80ff00", "'Claim' found (size x%.2f)" % sc, width=3)
+            self.box((x - 8 * sc, y - 26 * sc, 568 * sc, 26.5 * sc), "#ffa000", "ITEM NAME is read here", dash=(3, 3))
         cv.create_text(20, self.H - 30, anchor="w", fill="white", font=("Segoe UI", 12, "bold"),
                        text="Regions view - F9 to hide")
 
@@ -2286,17 +2331,17 @@ class App:
             ("bar_timeout", "Bite timeout, then recast (s)"),
             ("post_wait", "Wait after collect (s)"),
         ]),
-        "reel": ("Reeling minigame", [
-            ("bar_gone", "Exit button gone after (s)"),
-            ("fail_pct", "FAIL if last % was at or below"),
-            ("lead", "Hook look-ahead (s)"),
+        "reel": ("Reeling dial", [
+            ("bar_gone", "Dial gone after (s)"),
+            ("fail_pct", "FAIL if progress dots below (%)"),
+            ("lead", "Needle look-ahead (s)"),
             ("pulse_period", "Pulse period (s)"),
-            ("kp", "Pulse gain per px"),
-            ("hover", "Pulse hover duty (0-1)"),
-            ("deadband", "Deadband (px, hold/tap)"),
-            ("tap_interval", "Tap interval (s, tap)"),
-            ("zone_gb", "Zone color threshold"),
-            ("hook_min", "Hook brightness min"),
+            ("kp", "Pulse gain per degree"),
+            ("hover", "Left-click bias (-1..1)"),
+            ("deadband", "Deadband (deg, hold mode)"),
+            ("tap_interval", "A/D tap interval (s)"),
+            ("zone_gb", "Green zone color threshold"),
+            ("hook_min", "Needle brightness min"),
         ]),
         "collect": ("Collecting (T)", [
             ("prompt_timeout", "Look for T prompt for (s)"),
@@ -2321,7 +2366,10 @@ class App:
         self.cfg = dict(DEFAULTS)
         if os.path.exists(CONFIG_PATH):
             try:
-                self.cfg.update(json.load(open(CONFIG_PATH)))
+                saved = json.load(open(CONFIG_PATH))
+                if isinstance(saved, dict):
+                    saved.setdefault("settings_version", 1)       # files without a version are from the bar era
+                    self.cfg.update(migrate_settings(saved))
             except Exception:
                 pass
         self.inv = Inventory(INVENTORY_PATH, bool(self.cfg.get("skip_new")), load_prices())
@@ -2559,15 +2607,13 @@ class App:
                    command=self.auto_locate).grid(row=0, column=0, columnspan=2, sticky="ew", **pad)
         self.bar_lbl = ttk.Label(d)
         self.bar_lbl.grid(row=1, column=0, sticky="w", **pad)
-        ttk.Button(d, text="Select bar region", command=lambda: self.select("bar")).grid(row=1, column=1, **pad)
-        self.exit_lbl = ttk.Label(d)
-        self.exit_lbl.grid(row=2, column=0, sticky="w", **pad)
-        ttk.Button(d, text="Select Exit button", command=lambda: self.select("exit_btn")).grid(row=2, column=1, **pad)
+        ttk.Button(d, text="Select dial (drag around its ring)", command=lambda: self.select("bar")).grid(
+            row=1, column=1, **pad)
         self.prompt_lbl = ttk.Label(d)
         self.prompt_lbl.grid(row=3, column=0, sticky="w", **pad)
         ttk.Button(d, text="Select prompt search area", command=lambda: self.select("prompt_area")).grid(
             row=3, column=1, **pad)
-        ttk.Button(d, text="Capture 'Collect' text", command=lambda: self.select("collect_tpl")).grid(
+        ttk.Button(d, text="Capture 'Claim' text", command=lambda: self.select("collect_tpl")).grid(
             row=4, column=0, columnspan=2, **pad)
         ttk.Button(d, text="Test detection (saves debug image; also reads the item name)",
                    command=self.test_detection).grid(row=5, column=0, columnspan=2, **pad)
@@ -2601,9 +2647,18 @@ class App:
         fr, fields = group(right, "reel")
         ttk.Label(fr, text="Mode").grid(row=0, column=0, sticky="w", **pad)
         self.vars["mode"] = tk.StringVar(value=self.cfg["mode"])
-        ttk.Combobox(fr, textvariable=self.vars["mode"], values=["pulse", "hold", "tap"], width=8,
+        ttk.Combobox(fr, textvariable=self.vars["mode"], values=["pulse", "hold"], width=8,
                      state="readonly").grid(row=0, column=1, **pad)
         numeric(fr, fields, start=1)
+        row = len(fields) + 1
+        for key, text in (("use_m2", "Use right-click to pull the needle right"),
+                          ("swap_buttons", "Swap buttons (left-click pulls RIGHT in my game)"),
+                          ("tap_keys", "Tap A / D when the game shows that key"),
+                          ("click_bite", "Click when the yellow '!' bite icon appears")):
+            self.vars[key] = tk.BooleanVar(value=bool(self.cfg.get(key, DEFAULTS[key])))
+            ttk.Checkbutton(fr, text=text, variable=self.vars[key]).grid(row=row, column=0, columnspan=2,
+                                                                         sticky="w", **pad)
+            row += 1
 
         b = ttk.LabelFrame(right, text="Human error")
         b.pack(fill="x", **pad)
@@ -2614,14 +2669,6 @@ class App:
         self.err_lbl.grid(row=1, column=1, **pad)
         self.vars["error_level"].trace_add(
             "write", lambda *a: self.err_lbl.config(text=f"{self.vars['error_level'].get():.1f}"))
-        for i, (key, name) in enumerate([
-            ("safe_floor", "Keep est. percentage above (%)"),
-            ("max_miss_run", "Max continuous miss (s)"),
-            ("start_pct", "Assumed starting %"),
-        ]):
-            ttk.Label(b, text=name).grid(row=i + 2, column=0, sticky="w", **pad)
-            self.vars[key] = tk.StringVar(value=str(self.cfg[key]))
-            ttk.Entry(b, textvariable=self.vars[key], width=6).grid(row=i + 2, column=1, **pad)
 
     # ------------------------------------------------------------ inventory tab
     def apply_skip_new(self):
@@ -2898,8 +2945,9 @@ class App:
             self.vars["bait_amt"].set("" if self.inv.bait_left is None else str(self.inv.bait_left))
 
     def refresh(self):
-        self.bar_lbl.config(text="Bar: x={} y={} w={} h={}".format(*self.cfg["bar"]))
-        self.exit_lbl.config(text="Exit: x={} y={} w={} h={}".format(*self.cfg["exit_btn"]))
+        cx, cy = dial_center(self.cfg["bar"])
+        self.bar_lbl.config(text="Dial: centre x={:.0f} y={:.0f}, UI scale {:.2f}".format(
+            cx, cy, float(self.cfg.get("ui_scale", 1.0) or 1.0)))
         self.prompt_lbl.config(text="Prompt area: x={} y={} w={} h={}".format(*self.cfg["prompt_area"]))
 
     def collect(self):
@@ -2907,13 +2955,15 @@ class App:
         try:
             for key, _ in self.NUM_FIELDS:
                 s[key] = float(self.vars[key].get())
-            for key in ("run_minutes", "no_catch_minutes", "safe_floor", "max_miss_run", "start_pct", "start_delay"):
+            for key in ("run_minutes", "no_catch_minutes", "start_delay"):
                 s[key] = float(self.vars[key].get())
         except ValueError:
             messagebox.showerror("Invalid value", "One of the numeric fields isn't a number.")
             return None
         s["error_level"] = float(self.vars["error_level"].get())
         s["mode"] = self.vars["mode"].get()
+        for key in ("use_m2", "swap_buttons", "tap_keys", "click_bite"):
+            s[key] = bool(self.vars[key].get())
         s["require_focus"] = bool(self.vars["require_focus"].get())
         s["low_power"] = bool(self.vars["low_power"].get())
         s["read_names"] = bool(self.vars["read_names"].get())
@@ -2964,7 +3014,7 @@ class App:
             return
         self.loc_cancel.clear()
         self.loc_result = None
-        self.loc_msg = "Switch to the game, cast a line yourself, and wait for the minigame bar to appear."
+        self.loc_msg = "Switch to the game, cast a line yourself, click on the '!' and wait for the reeling dial."
         self.loc_thread = threading.Thread(target=self._locate_worker, args=(s,), daemon=True)
         self.loc_thread.start()
         self.overlay = Overlay(self.root)
@@ -2986,7 +3036,7 @@ class App:
                         self.loc_result = (res, note)
                         return
                     last = note
-                    self.loc_msg = "Cast a line and wait for the minigame bar  (%ds left)\n%s" % (
+                    self.loc_msg = "Cast a line and wait for the reeling dial  (%ds left)\n%s" % (
                         deadline - time.time(), note)
                     time.sleep(0.4)
                 if not self.loc_cancel.is_set():
@@ -3005,10 +3055,9 @@ class App:
         cv = tk.Canvas(ov, bg="black", highlightthickness=0)
         cv.pack(fill="both", expand=True)
         msgs = {
-            "bar": "Drag a box around the vertical bar, centered, with a little margin (Esc = cancel)",
-            "exit_btn": "Drag a small box INSIDE the red Exit button (Esc = cancel)",
-            "prompt_area": "Drag a LARGE box around the whole area where the T prompt can appear (Esc = cancel)",
-            "collect_tpl": "With the T prompt on screen, drag a tight box around the word 'Collect' (Esc = cancel)",
+            "bar": "Drag a box tightly around the dial's outer ring of ticks (Esc = cancel)",
+            "prompt_area": "Drag a LARGE box around the whole area where the '!' and the T prompt can appear (Esc = cancel)",
+            "collect_tpl": "With the T prompt on screen, drag a tight box around the small word 'Claim' (Esc = cancel)",
         }
         msg = msgs[key]
         cv.create_text(600, 40, text=msg, fill="white", font=("Segoe UI", 16))
@@ -3034,11 +3083,13 @@ class App:
                         self.capture_template(l, t, w, h)
                         self.root.deiconify()
                         return
-                    self.cfg[key] = [l, t, w, h]
-                    if key in ("bar", "exit_btn"):
-                        self.cfg["sel_" + key] = True
-                        if self.cfg.get("sel_bar") and self.cfg.get("sel_exit_btn"):
-                            self.cfg["calibrated"] = True
+                    if key == "bar":                   # box around the ring -> centre + UI scale
+                        k = (w + h) / 4.0 / (REF_R + 14)   # the ticks' outer edge is ~14 px outside REF_R
+                        self.cfg["ui_scale"] = round(k, 3)
+                        self.cfg["bar"] = dial_region(l + w / 2.0, t + h / 2.0, k)
+                        self.cfg["calibrated"] = True
+                    else:
+                        self.cfg[key] = [l, t, w, h]
             ov.destroy()
             self.root.deiconify()
             self.refresh()
@@ -3057,9 +3108,9 @@ class App:
         with mss.mss() as sct:
             a = np.asarray(sct.grab({"left": l, "top": t, "width": w, "height": h}))[:, :, :3][:, :, ::-1]
         Image.fromarray(np.ascontiguousarray(a).min(2)).save(TEMPLATE_PATH)
-        messagebox.showinfo("Saved", "Saved your own 'Collect' template (it works at any size).\n"
+        messagebox.showinfo("Saved", "Saved your own 'Claim' template (it works at any size).\n"
                                      "It is used the next time you press Start.\n\n"
-                                     "To go back to the built-in one, delete assets/collect_template.png "
+                                     "To go back to the built-in one, delete assets/claim_template.png "
                                      "next to the program.")
 
     def test_detection(self):
@@ -3069,23 +3120,18 @@ class App:
         e = Engine(s, self.inv)
         with mss.mss() as sct:
             img = e.grab(sct, s["bar"])
-            exit_frac = exit_fraction(e.grab(sct, s["exit_btn"]))
-            exit_ok = exit_frac > 0.2
+            keys = e.lit_keys(sct)
+            bite = e.check_bite(sct)
             shot_path = save_debug_image(sct, s, "test")
-        zone, hook = analyze_bar(img, s)
+        d = analyze_dial(img, s)
         with mss.mss() as sct:
             pscore, pbox, pscale = e.scan_prompt(sct)
             crop = e.read_name(sct, pbox, pscale) if (pbox and pscore >= s["match_thresh"]) else None
         ppos = None if pbox is None else (pbox[0], pbox[1])
-        try:
-            pl, pt, pw, ph = pct_region(s["exit_btn"], s.get("ui_scale", 1.0))
-            with mss.mss() as sct2:
-                pimg = e.grab(sct2, (max(pl, 0), max(pt, 0), pw, ph), np.uint8)
-            pval = read_percent(pimg)
-        except Exception:
-            pval = None
-        pct_line = "Percentage above Exit: " + ("%d%% (read OK)" % pval if pval is not None else
-                                               "not readable (only visible during the minigame)")
+        pct_line = ("Progress dots: %d%%" % (d["progress"] * 100) if dial_visible(d) else
+                    "Progress dots: (only visible during the minigame)")
+        pct_line += "\nKey prompt lit: %s\nBite '!' icon: %s" % (
+            ", ".join(k.upper() for k in keys) or "none", "FOUND at %s" % (bite,) if bite else "not on screen")
         if crop is None:
             name_line = "Item name: (prompt not on screen or name not readable)"
         else:
@@ -3094,22 +3140,30 @@ class App:
                 "Item name: not in your list yet (best match %.2f) - it would be added as Unknown" % nsc)
         dbg = Image.fromarray(img.astype(np.uint8))
         dr = ImageDraw.Draw(dbg)
-        if zone:
-            dr.rectangle([0, zone[0], dbg.width - 1, zone[1]], outline=(255, 0, 255))
-        if hook is not None:
-            dr.line([0, hook, dbg.width, hook], fill=(0, 255, 255))
+        dcx, dcy = dbg.width / 2.0, dbg.height / 2.0
+        R = REF_R * float(s.get("ui_scale", 1.0) or 1.0)
+
+        def ray(deg, color):
+            a = np.radians(deg)
+            dr.line([dcx + np.sin(a) * R * 0.6, dcy - np.cos(a) * R * 0.6,
+                     dcx + np.sin(a) * R * 1.15, dcy - np.cos(a) * R * 1.15], fill=color, width=2)
+        if d["zone"]:
+            ray(d["zone"][0], (255, 0, 255))
+            ray(d["zone"][1], (255, 0, 255))
+        if d["needle"] is not None:
+            ray(d["needle"], (0, 255, 255))
         os.makedirs(DEBUG_DIR, exist_ok=True)
         path = os.path.join(DEBUG_DIR, "detection_test.png")
         dbg.resize((dbg.width * 2, dbg.height * 2)).save(path)
+        zone, needle = d["zone"], d["needle"]
         messagebox.showinfo(
             "Detection test",
-            f"Exit button: {'visible' if exit_ok else 'NOT visible'} (red level {exit_frac:.2f}, needs > 0.20)\n"
-            f"Zone: {'NOT found' if not zone else f'found (y {zone[0]}-{zone[1]})'}\n"
-            f"Hook: {'NOT found' if hook is None else f'found (y {hook:.0f})'}\n"
-            f"T prompt 'Collect' best match: {pscore:.2f} at {ppos} "
-            f"({'FOUND' if pscore >= s['match_thresh'] else 'not found'}; typical when the prompt is on screen: 0.75-0.95)\n\n"
+            f"Green zone: {'NOT found' if not zone else f'found ({zone[0]:.0f} to {zone[1]:.0f} degrees)'}\n"
+            f"Needle: {'NOT found' if needle is None else f'found ({needle:.0f} degrees, 0 = top)'}\n"
+            f"T prompt 'Claim' best match: {pscore:.2f} at {ppos} "
+            f"({'FOUND' if pscore >= s['match_thresh'] else 'not found'}; typical when the prompt is on screen: 0.80-1.00)\n\n"
             f"{pct_line}\n{name_line}\n\n"
-            f"Saved {path}\nmagenta = zone, cyan line = hook.\n"
+            f"Saved {path}\nmagenta lines = zone edges, cyan line = needle.\n"
             f"Full-screen screenshot with your regions drawn on it: {shot_path}\n"
             f"Run this while the minigame is on screen.")
 
@@ -3191,9 +3245,9 @@ class App:
                     self.save()
                     self.refresh()
                     beep(1500, 200)
-                    messagebox.showinfo("Locked on", note + "\n\nBar: %s\nExit: %s\nPrompt area: %s\n\n"
+                    messagebox.showinfo("Locked on", note + "\n\nDial area: %s\nPrompt area: %s\n\n"
                                         "Settings saved. You can press Start now." % (
-                                            res["bar"], res["exit_btn"], res["prompt_area"]))
+                                            res["bar"], res["prompt_area"]))
                 else:
                     messagebox.showwarning("Auto-locate failed", note +
                                            "\n\nA screenshot was saved in assets\\debug.")
@@ -3229,7 +3283,7 @@ class App:
                 self.root.deiconify()
                 if e.relocated:
                     for k in ("bar", "exit_btn", "prompt_area", "ui_scale"):
-                        self.cfg[k] = list(e.s[k])
+                        self.cfg[k] = list(e.s[k]) if isinstance(e.s[k], (list, tuple)) else e.s[k]
                     self.cfg["calibrated"] = True
                     self.save()
                     self.refresh()
