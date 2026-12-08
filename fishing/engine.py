@@ -53,6 +53,9 @@ class Engine(threading.Thread):
         self.relocated = 0
         self.reloc_note = ""
         self.swap_learned = None       # set when the macro finds the mouse buttons work the other way round
+        self.dir_score = 0.0           # evidence that the buttons are right (+) or swapped (-), see check_direction
+        self.dir_total = 0.0
+        self.dir_moves = 0
 
     # session counters live in the inventory so they keep counting across F6 stop/start
     @property
@@ -589,6 +592,64 @@ class Engine(threading.Thread):
         except Exception:
             pass
 
+    def swap_buttons(self, st, t):
+        self.s["swap_buttons"] = not self.s.get("swap_buttons")
+        self.swap_learned = self.s["swap_buttons"]
+        self.warning = ("The mouse buttons work the other way in your game - swapped them "
+                        "(Settings: 'Swap buttons' is now %s)" % ("on" if self.swap_learned else "off"))
+        self.dir_score = self.dir_total = 0.0
+        self.dir_moves = 0
+        st["trace"].clear()
+        st["win"], st["wrong_since"], st["judge_after"] = None, None, t + 0.6
+
+    def check_direction(self, st, t, needle, held):
+        """Finds out if the mouse buttons are swapped in this game. Called once per new frame while reeling.
+        held: the way the macro is pulling now (-1 left, +1 right, 0 not pulling). Returns True if it swapped them.
+        1) Each time the pull changes, the needle's speed should change the same way. This is summed up over
+           the whole run (the fish's own pull mostly cancels out), and a clear 'wrong way' swaps the buttons.
+        2) Before there's enough of 1): if a pull is held and the needle keeps moving the other way, swap.
+           (A strong fish can do this too, so it's not used once 1) says the buttons are right.)"""
+        W, LAG = 0.15, 0.05
+        tr = st["trace"]
+        tr.append((t, needle, held))
+        while tr and tr[0][0] < t - 0.6:
+            tr.popleft()
+
+        # 1) speed change vs pull change, in 0.15 s windows (speed measured 0.05 s later than the pull)
+        if t - st["win_t"] >= W:
+            st["win_t"] = t
+            ps = [p for (tt, _, p) in tr if t - W - LAG <= tt < t - LAG]
+            ns = [(tt, n) for (tt, n, _) in tr if t - W <= tt <= t]
+            win = None
+            if len(ps) >= 2 and len(ns) >= 2 and all(abs(n) < 124 for _, n in ns):
+                win = (sum(ps) / len(ps), (ns[-1][1] - ns[0][1]) / max(ns[-1][0] - ns[0][0], 1e-3), t)
+            prev = st["win"]
+            if win and prev and win[2] - prev[2] < 1.6 * W:
+                dp, dv = win[0] - prev[0], win[1] - prev[1]
+                self.dir_score += dp * dv
+                self.dir_total += abs(dp * dv)
+                self.dir_moves += abs(dp) > 0.3
+            st["win"] = win
+            if self.dir_moves >= 6 and self.dir_score < -400 and self.dir_score < -0.5 * self.dir_total:
+                self.swap_buttons(st, t)
+                return True
+
+        # 2) a held pull that moves the needle the wrong way
+        if self.dir_score > 300 or t < st["judge_after"] or st["flips"] >= 2:
+            st["wrong_since"] = None
+            return False
+        recent = [x for x in tr if x[0] >= t - 0.3]
+        steady = held != 0 and t - recent[0][0] >= 0.25 and all(x[2] == held for x in recent)
+        if steady and (needle - recent[0][1]) * held < -12:
+            st["wrong_since"] = st["wrong_since"] or t
+            if t - st["wrong_since"] >= 0.15:
+                st["flips"] += 1
+                self.swap_buttons(st, t)
+                return True
+        else:
+            st["wrong_since"] = None
+        return False
+
     def minigame(self, sct):
         """Plays the reeling dial: keep the needle in the green arc (left-click pulls it left, right-click right)
         and tap A / D when the game shows that key."""
@@ -617,9 +678,8 @@ class Engine(threading.Thread):
         seen_frames = 0
         last_reloc = 0.0
         duty, direction = 0.0, 0
-        pulls = deque()                # (time, needle, pull held: -1 to the left, +1 to the right, 0 none)
-        wrong_since = None             # when the needle started moving against a held button
-        flips, judge_after = 0, start + 0.3
+        dirst = {"trace": deque(), "win": None, "win_t": start, "wrong_since": None, "flips": 0,
+                 "judge_after": start + 0.3}
 
         self.check_scale(sct)
         self.false_start = False
@@ -679,29 +739,11 @@ class Engine(threading.Thread):
             while hist and hist[0][0] < now - 0.6:
                 hist.popleft()
 
-            # --- button direction check: if one button is held and the needle keeps moving the other way
-            # for a while, the buttons are swapped in this game - swap them (and remember it)
+            # --- button direction check (are the mouse buttons swapped in this game?)
             if fresh:
                 held = direction if (self.mouse_down or self.right_down) else 0
-                pulls.append((frame_t, needle, held))
-                while pulls and pulls[0][0] < frame_t - 0.3:
-                    pulls.popleft()
-                t0p, n0, _ = pulls[0]
-                steady = held != 0 and frame_t - t0p >= 0.25 and all(p[2] == held for p in pulls)
-                moved = (needle - n0) * held                # + = moved the way we pull, - = the wrong way
-                if steady and moved < -12 and now >= judge_after and flips < 2:
-                    wrong_since = wrong_since or frame_t
-                    if frame_t - wrong_since >= 0.15:
-                        flips += 1
-                        self.s["swap_buttons"] = not self.s.get("swap_buttons")
-                        self.swap_learned = self.s["swap_buttons"]
-                        self.warning = ("The mouse buttons work the other way in your game - swapped them "
-                                        "(Settings: 'Swap buttons' is now %s)" % ("on" if self.swap_learned else "off"))
-                        self.pull(0)
-                        pulls.clear()
-                        wrong_since, judge_after = None, frame_t + 0.6
-                else:
-                    wrong_since = None
+                if self.check_direction(dirst, frame_t, needle, held):
+                    self.pull(0)
 
             # --- A / D key prompts beside the dial: tap the lit key (several times while it stays lit)
             if s.get("tap_keys", True) and now - key_t >= key_every:

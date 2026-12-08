@@ -13,7 +13,7 @@ Items marked *verify* need the live game and can only be checked by the user.
   on the first fish (overlay warning, Settings "Swap buttons" turns on).
 - [ ] The replay baseline video (`Roblox 2026-12-07 14-45-42.mp4`) is no longer on this PC. Record a new one.
 - [ ] *verify* Tune `kp` / `hover` (reel PWM) on real fish. Check whether more fish get caught and fewer lines snap.
-- [ ] Rebuild the exe with `build.bat`. `dist\fishingmacro.exe` is still the pre-Dec-2026 version.
+- [ ] Rebuild the exe with `build.bat`. The 19:57 build has the first (fooled) direction check.
 - [ ] Old name pictures in `assets/item_names.json` were cut from the old prompt and won't match the new one.
   New ones are learned as "Unknown N"; rename them in the Inventory tab.
 - [ ] In `tools/replay.py` the item name of the catch at ~36.5s comes out "name unreadable". This happened before
@@ -22,6 +22,9 @@ Items marked *verify* need the live game and can only be checked by the user.
 - [x] 2026-12-07 High fail rate: the live logs showed M2 held the whole time while the needle slid left until
   the line snapped (8 of 8 fish), so the buttons were reversed. The engine now checks the direction while
   reeling and swaps the buttons itself; the window saves it as `swap_buttons`.
+- [x] 2026-12-07 The first direction check made wrong swaps when a strong fish overpowered the pull. It now
+  mainly judges how the needle's speed changes when the pull changes (checked on the live logs: never swaps
+  when right, fixes a wrong setting within 3 s).
 - [x] 2026-12-07 Updated the macro for the Dec 2026 fishing minigame (dial, bite "!", Claim prompt).
 - [x] 2026-12-07 Split the single 3300-line `fishingmacro.py` into the `fishing/` package. Added `tools/`,
   this file and the project skills.
@@ -66,8 +69,11 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
   - The needle is the white pixels (min > 215) in 0.85–1.16R.
   - Progress is 24 yellow dots at r≈86 (0.50–0.66R) that fill clockwise while the needle is in the green.
 - **Controls:** in the user's live game M2 pulls the needle left (CCW) at about 90°/s, so `swap_buttons` is on
-  (the video had suggested the opposite). The engine re-checks this every reel: if the needle moves >12° the
-  wrong way within 0.3 s while one pull is held, it flips `swap_buttons` (at most twice per fish).
+  (the video had suggested the opposite). `Engine.check_direction` re-checks this while reeling:
+  1) over the whole run it sums (change in pull) x (change in needle speed) in 0.15 s windows; clearly negative
+  (≥6 pull changes, score < -400 and < -0.5 x total) means swapped. 2) Only while that score is ≤ 300: a pull
+  held 0.25 s that moves the needle >12° the wrong way also swaps (max 2 per fish). A strong fish can drag the
+  needle ~160°/s against a full pull, which is why 2) alone was not safe (it caused wrong swaps).
   At the start of a reel the needle sits still for about 0.9 s.
   - A/D key caps light up at center ±256px x, y -2. Tap the lit key.
   - The mouse icon under the dial shows the player's input.
