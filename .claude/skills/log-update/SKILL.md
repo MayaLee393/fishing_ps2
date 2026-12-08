@@ -17,7 +17,9 @@ description: Record a change the user wants (or one just finished) in CLAUDE.md'
 - **"What's left?":** list the open `[ ]` items, with the *verify* ones separate (those need the user in-game).
 - **Commit:** only when the user asks or agrees.
   - Use `& "C:\Program Files\Git\cmd\git.exe"`.
-  - Stage the specific files, never `assets/settings.json`.
+  - Stage the specific files, never `assets/settings.json`, `assets/debug/` or `assets/item_names.json`.
+  - Run the sensitive-information scan from CLAUDE.md ("Privacy") on the staged diff first. If it finds
+    anything, unstage or fix it and tell the user. The repo is public.
   - Use a short message that says what changed for the player.
 - **Push** only when the user asks or agrees: tag the release commit `vX.Y.Z` and push the branch and the tag
   (`git push origin main` then `git push origin vX.Y.Z`).

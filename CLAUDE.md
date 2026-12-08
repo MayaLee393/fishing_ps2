@@ -110,7 +110,7 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
 - Write files with LF line endings (`core.autocrlf=true` converts them).
 - **Versions:** MAJOR.MINOR.PATCH in `fishing/__init__.py` (`VERSION`, shown in the window title). MAJOR = the
   game's fishing UI changed and the macro was reworked (v1 = bar minigame, v2 = Dec 2026 dial), MINOR = new feature
-  or setting, PATCH = fix or tuning. Each release: bump `VERSION`, add a section to `CHANGELOG.md`, update the
+  or setting, PATCH = fix or tuning (docs-only or dev-tool-only changes don't bump it). Each release: bump `VERSION`, add a section to `CHANGELOG.md`, update the
   `README.md` heading, and tag the commit `vX.Y.Z` when pushing. `README.md` is for the player: keep it plain.
 - Don't commit `assets/settings.json`, `assets/debug/`, `build/`, `dist/`, `tools/.pylib/`, `tools/work/` or videos.
   `.gitignore` covers these.
@@ -119,6 +119,29 @@ the names **in the module that uses them**, e.g. `fishing.engine.pydirectinput` 
 - After a change, run `tools/replay.py` on a recording if the engine or vision code changed (skill
   `replay-test`). Run pyflakes: `$env:PYTHONPATH="tools\.pylib"; py -m pyflakes fishingmacro.py fishing (Get-ChildItem tools\*.py)`
   (don't point it at `tools\` itself — it would scan `.pylib`).
+
+## Privacy: no sensitive information in the repo
+
+The GitHub repo is **public**. Nothing personal or secret may go into any committed file, commit message, tag or
+PR text — including this file.
+
+- **Never commit:** email addresses, real names other than the git author, Windows user names or `C:\Users\...`
+  paths, passwords, API keys, tokens, webhook URLs, IP addresses, Roblox usernames, chat text, or screenshots/videos
+  of the game (they can show the player's name, chat or other players).
+- **Keep out of git** (already in `.gitignore`): `assets/settings.json`, `assets/debug/` (screenshots and reel logs),
+  `build/`, `dist/`, `tools/work/`, videos. Don't commit `assets/item_names.json` changes either: it's the player's
+  own inventory. If it ever must be updated, check its name pictures first (they must show item names only).
+- **In docs and code** use relative paths (`assets\debug`) or placeholders (`<video>`), never a real user path.
+- **Before every commit and push**, scan what's staged and stop if anything matches (the repo URL and generic
+  "OneDrive" tips are fine):
+  ```powershell
+  & "C:\Program Files\Git\cmd\git.exe" diff --cached | Select-String -Pattern 'C:\\Users|@[A-Za-z0-9-]+\.(com|net|org)|password|token|api[_-]?key|secret|ghp_|github_pat|webhook|\b\d{1,3}(\.\d{1,3}){3}\b' | Where-Object { $_ -notmatch 'noreply@anthropic\.com' }
+  ```
+  Also check that no image, video or `assets/` data file is staged unless it was meant to be.
+- **Commit author email:** the history uses the user's personal email (visible on GitHub). Switching to the GitHub
+  noreply address was offered on 2026-12-07; until the user decides, don't change git config or rewrite history.
+- Audited 2026-12-07 (all commits, files and messages): nothing sensitive in file contents; the author email above
+  is the only exposure.
 
 ## Skills (`.claude/skills/`)
 
